@@ -1,0 +1,670 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+namespace LastRedemption
+{
+    /// <summary>
+    /// Cœur du jeu : états (titre / intro / en jeu / mort / niveau fini / victoire), vagues d'ennemis,
+    /// boss, collisions, bonus, caméra. Il suffit de le mettre sur un GameObject vide dans une scène.
+    ///
+    /// Repère : le monde fait 9 unités de large (de -4.5 à 4.5), la hauteur suit l'écran du téléphone.
+    /// Les ennemis arrivent par le haut, le joueur se tient en bas et tire automatiquement vers le haut.
+    /// </summary>
+    public class GameManager : MonoBehaviour
+    {
+        [Tooltip("Matériau des sprites (non éclairé). Créé automatiquement par le menu The Last Redemption.")]
+        public Material spriteMaterial;
+
+        [Tooltip("Repartir du niveau 1 au lancement (pratique pour tester).")]
+        public bool alwaysStartAtLevel1;
+
+        enum State { Title, Intro, Playing, Dead, LevelClear, Victory }
+
+        const string SaveLevel = "tlr_level";
+        const string SaveBest = "tlr_best";
+        const float HalfWidth = 4.5f;
+        const float PlayerBulletSpeed = 15f;
+        const float ScrollSpeed = 1.6f;
+
+        readonly DragInput drag = new DragInput();
+        readonly List<Enemy> enemies = new List<Enemy>();
+        readonly List<Mine> mines = new List<Mine>();
+        readonly List<BonusPickup> bonuses = new List<BonusPickup>();
+
+        State state;
+        int charIndex, levelIndex, waveIndex, spawned, killed, score, best, unlocked;
+        float halfH, stateTimer, shake, scroll, bossWarning, lastAspect;
+        Camera cam;
+        Hud hud;
+        Background background;
+        BulletSystem bullets;
+        ParticleSystem2D particles;
+        Transform levelRoot, worldRoot;
+        Player player;
+        Boss boss;
+
+        LevelDef Level => GameData.Levels[levelIndex];
+        float Top => halfH;
+        float Bottom => -halfH;
+
+        // ------------------------------------------------------------ Initialisation
+        void Awake()
+        {
+            Application.targetFrameRate = 60;
+            SpriteFactory.Material = spriteMaterial ? spriteMaterial : FindSpriteMaterial();
+
+            cam = Camera.main;
+            if (!cam)
+            {
+                var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
+                cam = camGo.AddComponent<Camera>();
+            }
+            cam.orthographic = true;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = Palette.Void;
+
+            worldRoot = new GameObject("World").transform;
+            background = new Background(worldRoot);
+            particles = new ParticleSystem2D(worldRoot);
+            bullets = new BulletSystem(worldRoot);
+            hud = Hud.Create();
+            FitCamera();
+        }
+
+        void Start()
+        {
+            best = PlayerPrefs.GetInt(SaveBest, 0);
+            unlocked = alwaysStartAtLevel1 ? 0 : PlayerPrefs.GetInt(SaveLevel, 0);
+            ShowTitle();
+        }
+
+        static Material FindSpriteMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
+            if (!shader) shader = Shader.Find("Sprites/Default");
+            return shader ? new Material(shader) : null;
+        }
+
+        void ShowTitle()
+        {
+            ClearLevel();
+            player = null;
+            state = State.Title;
+            stateTimer = 0f;
+            hud.HideOverlay();
+            hud.SetPlayingUi(false);
+            string footer = "";
+            if (unlocked > 0) footer += "Reprise au niveau " + (unlocked + 1) + "\n";
+            if (best > 0) footer += "Record : " + best + "\n";
+            footer += "Glisse pour bouger · tir automatique";
+            hud.ShowTitle(true, footer);
+        }
+
+        void ClearLevel()
+        {
+            StopAllCoroutines();
+            if (levelRoot) Destroy(levelRoot.gameObject);
+            levelRoot = new GameObject("Level").transform;
+            levelRoot.SetParent(worldRoot, false);
+            enemies.Clear();
+            mines.Clear();
+            bonuses.Clear();
+            boss = null;
+            foreach (var b in bullets.Player) b.Dead = true;
+            bullets.ClearEnemy();
+        }
+
+        void StartLevel(int index)
+        {
+            levelIndex = Mathf.Clamp(index, 0, GameData.Levels.Length - 1);
+            var def = GameData.Characters[charIndex];
+            // On garde ses PV d'un niveau à l'autre, avec au moins la moitié du maximum.
+            int health = player != null ? Mathf.Max(player.Health, Mathf.CeilToInt(def.Health / 2f)) : def.Health;
+
+            ClearLevel();
+            player = Player.Create(def, new Vector2(0f, Bottom + 2.5f), health, levelRoot);
+            waveIndex = spawned = killed = 0;
+            bossWarning = 0f;
+
+            state = State.Intro;
+            stateTimer = 0f;
+            hud.ShowTitle(false);
+            hud.SetPlayingUi(true);
+            hud.SetBoss(false, 1f);
+            hud.SetDanger(false);
+            RefreshHud();
+            hud.ShowOverlay("Niveau " + (levelIndex + 1),
+                Level.Name + "\n\nGlisse le doigt pour bouger,\nle tir est automatique.\nSurvis aux vagues, abats le boss.",
+                "Touche pour commencer");
+        }
+
+        // ------------------------------------------------------------ Boucle de jeu
+        void Update()
+        {
+            float dt = Mathf.Min(Time.deltaTime, 0.05f);
+            drag.Update();
+            stateTimer += dt;
+
+            float speed = state == State.Playing ? ScrollSpeed : ScrollSpeed * 0.4f;
+            scroll += speed * dt;
+            background.Tick(scroll, dt, speed);
+            particles.Tick(dt);
+
+            bool tapped = drag.JustPressed || TouchInput.ConfirmKeyDown();
+
+            switch (state)
+            {
+                case State.Title:
+                    if (drag.JustPressed)
+                    {
+                        charIndex = drag.Position.x < Screen.width * 0.5f ? 0 : 1;
+                        StartLevel(unlocked);
+                    }
+                    else if (TouchInput.ConfirmKeyDown())
+                    {
+                        charIndex = 0;
+                        StartLevel(unlocked);
+                    }
+                    break;
+
+                case State.Intro:
+                    player.Sync(Time.time);
+                    if (stateTimer > 0.3f && tapped)
+                    {
+                        state = State.Playing;
+                        hud.HideOverlay();
+                    }
+                    break;
+
+                case State.Playing:
+                    TickPlaying(dt);
+                    break;
+
+                case State.Dead:
+                    if (stateTimer > 0.8f && tapped)
+                    {
+                        player = null;
+                        StartLevel(levelIndex);
+                    }
+                    break;
+
+                case State.LevelClear:
+                    if (stateTimer > 0.8f && tapped) StartLevel(levelIndex + 1);
+                    break;
+
+                case State.Victory:
+                    if (stateTimer > 1f && tapped) ShowTitle();
+                    break;
+            }
+
+            bullets.Tick(state == State.Playing ? dt : 0f, new Rect(-HalfWidth - 1f, Bottom - 1f, HalfWidth * 2f + 2f, halfH * 2f + 2f));
+        }
+
+        void TickPlaying(float dt)
+        {
+            MovePlayer(dt);
+            AutoFire(dt);
+            TickWaves(dt);
+
+            foreach (var e in enemies) TickEnemy(e, dt);
+            if (boss != null) TickBoss(dt);
+            if (state != State.Playing) return;
+
+            HitEnemiesWithBullets();
+            enemies.RemoveAll(e =>
+            {
+                if (e.Dead) return true;
+                if (e.Pos.y < Bottom - 1f)   // sorti par le bas : il reviendra plus tard
+                {
+                    spawned--;
+                    e.Destroy();
+                    return true;
+                }
+                return false;
+            });
+
+            foreach (var b in bullets.Enemy)
+            {
+                if (!b.Dead && Vector2.Distance(b.Pos, player.Pos) < Player.Radius + b.Radius)
+                {
+                    b.Dead = true;
+                    Hurt();
+                }
+            }
+
+            TickMines(dt);
+            TickBonuses(dt);
+
+            foreach (var e in enemies) e.Sync(dt);
+            if (boss != null) boss.Sync(dt);
+            if (player != null) player.Sync(Time.time);
+            RefreshHud();
+        }
+
+        void MovePlayer(float dt)
+        {
+            var p = player;
+            float speedMul = p.Def.Speed * (p.SpeedTimer > 0f ? 1.4f : 1f);
+            Vector2 move = Vector2.zero;
+
+            // Glisser : le personnage suit le déplacement relatif du doigt.
+            if (drag.Active)
+            {
+                float unitsPerPixel = cam.orthographicSize * 2f / Screen.height;
+                move = drag.DeltaPx * unitsPerPixel * speedMul * 1.15f;
+            }
+
+            Vector2 keys = TouchInput.GetKeyboard();
+            if (keys != Vector2.zero) move = keys * 6f * speedMul * dt;
+
+            p.Pos.x = Mathf.Clamp(p.Pos.x + move.x, -HalfWidth + 0.5f, HalfWidth - 0.5f);
+            p.Pos.y = Mathf.Clamp(p.Pos.y + move.y, Bottom + 0.6f, Top - 3f);
+            float targetTilt = Mathf.Clamp(move.x * 4f, -0.4f, 0.4f);
+            p.Tilt = Mathf.Lerp(p.Tilt, targetTilt, 0.5f) * 0.9f;
+
+            p.Invulnerable -= dt;
+            p.SpeedTimer -= dt;
+            p.MultiShotTimer -= dt;
+            p.ShieldTimer -= dt;
+        }
+
+        void AutoFire(float dt)
+        {
+            player.FireTimer -= dt;
+            if (player.FireTimer > 0f) return;
+            player.FireTimer = player.Def.FireDelay;
+            if (player.MultiShotTimer > 0f)
+            {
+                for (int i = -1; i <= 1; i++)
+                {
+                    float a = i * 0.22f;
+                    var dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
+                    bullets.FirePlayer(player.Pos + new Vector2(dir.x * 0.3f, 0.5f), dir * PlayerBulletSpeed);
+                }
+            }
+            else bullets.FirePlayer(player.Pos + new Vector2(0f, 0.5f), Vector2.up * PlayerBulletSpeed);
+        }
+
+        // ------------------------------------------------------------ Vagues
+        void TickWaves(float dt)
+        {
+            if (waveIndex < Level.Waves.Length)
+            {
+                var wave = Level.Waves[waveIndex];
+                if (enemies.Count < wave.MaxActive && spawned < wave.Count && Random.value < dt * 2.2f)
+                {
+                    SpawnEnemy(wave.Types[Random.Range(0, wave.Types.Length)]);
+                    spawned++;
+                }
+                if (killed >= wave.Count && enemies.Count == 0)
+                {
+                    waveIndex++;
+                    spawned = killed = 0;
+                    if (waveIndex < Level.Waves.Length) hud.Toast("Vague " + (waveIndex + 1) + " / " + Level.Waves.Length);
+                    else
+                    {
+                        bossWarning = 2.2f;
+                        hud.SetDanger(true);
+                        Vibrate();
+                    }
+                }
+            }
+            else if (boss == null)
+            {
+                bossWarning -= dt;
+                if (bossWarning <= 0f)
+                {
+                    hud.SetDanger(false);
+                    boss = Boss.Create(Level.BossHealth, new Vector2(0f, Top + 2f), levelRoot);
+                    hud.Toast(Boss.Name + " approche !");
+                }
+            }
+        }
+
+        void SpawnEnemy(EnemyType type)
+        {
+            float target = type == EnemyType.Rodeur ? 0f : Top - Random.Range(2.8f, type == EnemyType.Brute ? 5f : 7f);
+            var pos = new Vector2(Random.Range(-HalfWidth + 0.8f, HalfWidth - 0.8f), Top + 0.8f);
+            enemies.Add(Enemy.Create(type, pos, target, levelRoot));
+        }
+
+        void TickEnemy(Enemy e, float dt)
+        {
+            if (e.Dead) return;
+            e.T += dt;
+            float sp = 1f + levelIndex * 0.15f;
+
+            if (e.Type == EnemyType.Rodeur)
+            {
+                // fonce vers le joueur en zigzag
+                e.Pos.y -= dt * 3.2f * sp;
+                e.Pos.x += Mathf.Clamp(player.Pos.x - e.Pos.x, -1f, 1f) * dt * 2.2f * sp + Mathf.Sin(e.T * 6f + e.Phase) * dt * 1.2f;
+            }
+            else
+            {
+                bool brute = e.Type == EnemyType.Brute;
+                if (e.Pos.y > e.TargetY) e.Pos.y -= dt * (brute ? 1.2f : 2.4f);
+                e.Pos.x += Mathf.Sin(e.T * (brute ? 0.7f : 1.3f) + e.Phase) * dt * (brute ? 1f : 2f);
+                e.Pos.x = Mathf.Clamp(e.Pos.x, -HalfWidth + 0.6f, HalfWidth - 0.6f);
+
+                e.ShootTimer -= dt;
+                if (e.ShootTimer <= 0f && e.Pos.y < Top - 0.5f)
+                {
+                    if (!brute)
+                    {
+                        e.ShootTimer = Random.Range(1.4f, 2f) / sp;
+                        AimShot(e.Pos + Vector2.down * 0.4f, 4.5f * sp, 0f);
+                    }
+                    else
+                    {
+                        e.ShootTimer = Random.Range(2f, 2.6f) / sp;
+                        for (int i = -1; i <= 1; i++) AimShot(e.Pos + Vector2.down * 0.6f, 3.6f * sp, i * 0.35f);
+                    }
+                }
+                // la brute finit par charger
+                if (brute && e.T > 9f) e.Pos.y -= dt * 1.5f;
+            }
+
+            if (Vector2.Distance(e.Pos, player.Pos) < e.Radius + Player.Radius)
+            {
+                Hurt();
+                if (e.Type == EnemyType.Rodeur)
+                {
+                    particles.Burst(e.Pos, e.Def.Body, 12);
+                    e.Destroy();
+                    killed++;
+                }
+            }
+        }
+
+        void AimShot(Vector2 from, float speed, float angleOffset)
+        {
+            Vector2 d = player.Pos - from;
+            float a = Mathf.Atan2(d.y, d.x) + angleOffset;
+            bullets.FireEnemy(from, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * speed);
+        }
+
+        void HitEnemiesWithBullets()
+        {
+            foreach (var b in bullets.Player)
+            {
+                if (b.Dead) continue;
+                foreach (var e in enemies)
+                {
+                    if (e.Dead || Vector2.Distance(b.Pos, e.Pos) > e.Radius + b.Radius) continue;
+                    b.Dead = true;
+                    DamageEnemy(e);
+                    break;
+                }
+                if (!b.Dead && boss != null && Mathf.Abs(b.Pos.x - boss.Pos.x) < Boss.HalfSize.x && Mathf.Abs(b.Pos.y - boss.Pos.y) < Boss.HalfSize.y)
+                {
+                    b.Dead = true;
+                    boss.Health--;
+                    boss.Flash();
+                    particles.Burst(b.Pos, new Color(1f, 0.7f, 0.42f), 2, 3f, 0.25f);
+                    if (boss.Health <= 0)
+                    {
+                        KillBoss();
+                        return;
+                    }
+                }
+            }
+        }
+
+        void DamageEnemy(Enemy e)
+        {
+            e.Health--;
+            e.Flash();
+            particles.Burst(e.Pos, new Color(1f, 0.82f, 0.48f), 2, 3f, 0.2f);
+            if (e.Health > 0) return;
+
+            killed++;
+            score += e.Def.Score;
+            particles.Burst(e.Pos, e.Def.Body, 14, 5f, 0.55f);
+            shake = Mathf.Max(shake, 0.12f);
+            if (Random.value < GameData.BonusDropChance)
+                bonuses.Add(BonusPickup.Create((BonusType)Random.Range(0, 4), e.Pos, levelRoot));
+            e.Destroy();
+        }
+
+        // ------------------------------------------------------------ Boss
+        void TickBoss(float dt)
+        {
+            var b = boss;
+            b.T += dt;
+            if (b.Pos.y > Top - 3.3f) b.Pos.y -= dt * 1.5f;
+            b.Pos.x = Mathf.Sin(b.T * (b.Enraged ? 0.9f : 0.6f)) * 2.6f;
+            bool inPlace = b.Pos.y < Top - 2f;
+
+            b.ShootTimer -= dt;
+            if (b.ShootTimer <= 0f && inPlace)
+            {
+                b.Pattern = (b.Pattern + 1) % 3;
+                if (b.Pattern == 0)
+                {
+                    // éventail vers le bas
+                    for (int i = -3; i <= 3; i++)
+                        bullets.FireEnemy(b.Pos + Vector2.down, new Vector2(Mathf.Sin(i * 0.25f), -Mathf.Cos(i * 0.25f)) * 4f, 0.16f);
+                }
+                else if (b.Pattern == 1)
+                {
+                    b.BurstLeft = 3;   // rafale visée
+                    b.BurstTimer = 0f;
+                }
+                else
+                {
+                    // anneau qui tourne
+                    for (int i = 0; i < 12; i++)
+                    {
+                        float a = i / 12f * Mathf.PI * 2f + b.T;
+                        bullets.FireEnemy(b.Pos, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * 3.2f);
+                    }
+                }
+                b.ShootTimer = b.Enraged ? 1.1f : 1.6f;
+            }
+
+            if (b.BurstLeft > 0)
+            {
+                b.BurstTimer -= dt;
+                if (b.BurstTimer <= 0f)
+                {
+                    AimShot(b.Pos + Vector2.down, 6f, 0f);
+                    b.BurstLeft--;
+                    b.BurstTimer = 0.15f;
+                }
+            }
+
+            // Pose de mines toutes les 5 secondes, comme le boss de l'original.
+            b.MineTimer -= dt;
+            if (b.MineTimer <= 0f && inPlace)
+            {
+                b.MineTimer = b.Enraged ? 3.5f : 5f;
+                int n = b.Enraged ? 4 : 3;
+                for (int i = 0; i < n; i++)
+                {
+                    var target = new Vector2(Random.Range(-HalfWidth + 0.8f, HalfWidth - 0.8f), Random.Range(Bottom + 1.2f, Top - 6f));
+                    mines.Add(Mine.Create(b.Pos, target, levelRoot));
+                }
+            }
+
+            if (Mathf.Abs(player.Pos.x - b.Pos.x) < 1.4f && Mathf.Abs(player.Pos.y - b.Pos.y) < 1f) Hurt();
+            hud.SetBoss(true, (float)b.Health / b.MaxHealth);
+        }
+
+        void KillBoss()
+        {
+            particles.Burst(boss.Pos, Palette.BossSac, 60, 8f, 1f);
+            particles.Burst(boss.Pos, new Color(1f, 0.7f, 0.42f), 30, 6f, 0.8f);
+            boss.Destroy();
+            boss = null;
+            score += 500;
+            shake = 1f;
+            hud.Flash(new Color(1f, 0.9f, 0.7f, 0.6f));
+            hud.SetBoss(false, 0f);
+            Vibrate();
+            bullets.ClearEnemy();
+            foreach (var m in mines) m.Remove();
+            mines.Clear();
+            SaveBestScore();
+
+            stateTimer = 0f;
+            if (levelIndex + 1 >= GameData.Levels.Length)
+            {
+                state = State.Victory;
+                unlocked = 0;
+                hud.ShowOverlay("Rédemption", Boss.Name + " est tombée.\nLe dernier refuge est sauvé.\n\nScore : " + score + "\nRecord : " + best,
+                    "Touche pour revenir au menu");
+            }
+            else
+            {
+                state = State.LevelClear;
+                unlocked = Mathf.Max(unlocked, levelIndex + 1);
+                hud.ShowOverlay("Zone sécurisée", Level.Name + " est libérée.\n\nScore : " + score, "Touche pour continuer");
+            }
+            PlayerPrefs.SetInt(SaveLevel, unlocked);
+            PlayerPrefs.Save();
+        }
+
+        // ------------------------------------------------------------ Mines et bonus
+        void TickMines(float dt)
+        {
+            for (int i = mines.Count - 1; i >= 0; i--)
+            {
+                var m = mines[i];
+                m.T += dt;
+                bool remove = false;
+                if (m.Armed && Vector2.Distance(m.Pos, player.Pos) < Mine.TriggerRadius)
+                {
+                    particles.Burst(m.Pos, new Color(1f, 0.48f, 0.24f), 18, 5f, 0.6f);
+                    Hurt();
+                    remove = true;
+                }
+                else if (m.T > Mine.Lifetime)
+                {
+                    particles.Burst(m.Pos, new Color(0.54f, 0.35f, 0.48f), 6, 2f, 0.4f);
+                    remove = true;
+                }
+                if (remove)
+                {
+                    m.Remove();
+                    mines.RemoveAt(i);
+                }
+                else m.Sync();
+            }
+        }
+
+        void TickBonuses(float dt)
+        {
+            for (int i = bonuses.Count - 1; i >= 0; i--)
+            {
+                var b = bonuses[i];
+                b.T += dt;
+                b.Pos.y -= dt * 1.4f;
+                if (player != null && Vector2.Distance(b.Pos, player.Pos) < 0.7f)
+                {
+                    TakeBonus(b.Type);
+                    b.Destroy();
+                    bonuses.RemoveAt(i);
+                }
+                else if (b.Pos.y < Bottom - 1f)
+                {
+                    b.Destroy();
+                    bonuses.RemoveAt(i);
+                }
+                else b.Sync();
+            }
+        }
+
+        void TakeBonus(BonusType type)
+        {
+            switch (type)
+            {
+                case BonusType.Soin: player.Health = Mathf.Min(player.MaxHealth, player.Health + 2); break;
+                case BonusType.Vitesse: player.SpeedTimer = GameData.SpeedDuration; break;
+                case BonusType.MultiTir: player.MultiShotTimer = GameData.MultiShotDuration; break;
+                case BonusType.Bouclier: player.ShieldTimer = GameData.ShieldDuration; break;
+            }
+            hud.Toast(GameData.BonusLabel(type) + " !");
+            particles.Burst(player.Pos, GameData.BonusColor(type), 12, 3f, 0.4f);
+        }
+
+        // ------------------------------------------------------------ Dégâts
+        void Hurt()
+        {
+            if (player == null || state != State.Playing || player.Invulnerable > 0f) return;
+
+            if (player.ShieldTimer > 0f)
+            {
+                player.ShieldTimer = 0f;
+                player.Invulnerable = 0.6f;
+                particles.Burst(player.Pos, Palette.Shield, 16, 4f);
+                hud.Toast("Bouclier brisé");
+                return;
+            }
+
+            player.Health--;
+            player.Invulnerable = 1.2f;
+            shake = 0.5f;
+            hud.Flash(new Color(1f, 0.15f, 0.15f, 0.45f));
+            particles.Burst(player.Pos, new Color(1f, 0.42f, 0.42f), 14, 4f);
+            Vibrate();
+
+            if (player.Health <= 0)
+            {
+                state = State.Dead;
+                stateTimer = 0f;
+                shake = 1f;
+                particles.Burst(player.Pos, player.Def.Body, 30, 6f, 0.9f);
+                player.Destroy();
+                SaveBestScore();
+                hud.SetBoss(false, 0f);
+                hud.ShowOverlay("Tu es tombé…", "Score : " + score + "\nRecord : " + best, "Touche pour réessayer");
+            }
+        }
+
+        void SaveBestScore()
+        {
+            if (score <= best) return;
+            best = score;
+            PlayerPrefs.SetInt(SaveBest, best);
+            PlayerPrefs.Save();
+        }
+
+        void RefreshHud()
+        {
+            if (player == null) return;
+            hud.SetHealth(Mathf.Max(0, player.Health), player.MaxHealth);
+            string wave = waveIndex < Level.Waves.Length ? "Vague " + (waveIndex + 1) + "/" + Level.Waves.Length : "BOSS";
+            hud.SetLevelInfo("Niv. " + (levelIndex + 1) + " · " + wave);
+            hud.SetScore(score);
+            hud.SetBonuses(player.SpeedTimer / GameData.SpeedDuration, player.MultiShotTimer / GameData.MultiShotDuration,
+                           player.ShieldTimer / GameData.ShieldDuration);
+        }
+
+        static void Vibrate()
+        {
+#if UNITY_ANDROID || UNITY_IOS
+            Handheld.Vibrate();
+#endif
+        }
+
+        // ------------------------------------------------------------ Caméra
+        /// <summary>Le jeu fait toujours 9 unités de large : la hauteur visible dépend du téléphone.</summary>
+        void FitCamera()
+        {
+            halfH = Mathf.Clamp(HalfWidth / cam.aspect, 7f, 10f);
+            cam.orthographicSize = Mathf.Max(halfH, HalfWidth / cam.aspect);
+            lastAspect = cam.aspect;
+            background.Resize(halfH);
+        }
+
+        void LateUpdate()
+        {
+            if (!Mathf.Approximately(cam.aspect, lastAspect)) FitCamera();
+
+            shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 2.5f);
+            Vector2 offset = shake > 0f ? Random.insideUnitCircle * shake * 0.2f : Vector2.zero;
+            cam.transform.position = new Vector3(offset.x, offset.y, -10f);
+        }
+    }
+}
