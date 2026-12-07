@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Interface construite en code (uGUI) : vies, vague, score, jauge du boss, bonus actifs,
@@ -73,7 +73,7 @@ namespace LastRedemption
             Place(bossBar, new Vector2(0.5f, 1f), new Vector2(0f, -185f), new Vector2(960f, 34f));
             var bossBg = MakeImage("Bg", bossBar, null, new Color(0f, 0f, 0f, 0.55f));
             Stretch(bossBg.rectTransform);
-            bossFill = MakeImage("Fill", bossBar, null, new Color(0.75f, 0.26f, 0.42f));
+            bossFill = MakeImage("Fill", bossBar, null, Palette.Title);
             var bf = bossFill.rectTransform;
             bf.anchorMin = new Vector2(0f, 0f);
             bf.anchorMax = new Vector2(1f, 1f);
@@ -81,7 +81,7 @@ namespace LastRedemption
             bf.offsetMax = new Vector2(-5f, -5f);
             bossName = MakeText("BossName", bossBar, 34, FontStyle.Bold, new Vector2(0.5f, 0f), new Vector2(0f, -32f), new Vector2(600f, 50f));
             bossName.text = Boss.Name;
-            bossName.color = new Color(1f, 0.7f, 0.78f);
+            bossName.color = Palette.Ink;
             bossBar.gameObject.SetActive(false);
 
             // ---- Bonus actifs (en bas)
@@ -104,7 +104,7 @@ namespace LastRedemption
             toastText = MakeText("Toast", safeArea, 50, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -330f), new Vector2(1000f, 80f));
 
             // ---- Bandeau « danger » avant le boss
-            var dangerImg = MakeImage("Danger", safeArea, null, new Color(0.7f, 0.08f, 0.16f, 0.4f));
+            var dangerImg = MakeImage("Danger", safeArea, null, new Color(0.55f, 0.12f, 0.08f, 0.5f));
             danger = dangerImg.rectTransform;
             danger.anchorMin = new Vector2(0f, 0.5f);
             danger.anchorMax = new Vector2(1f, 0.5f);
@@ -117,7 +117,7 @@ namespace LastRedemption
             danger.gameObject.SetActive(false);
 
             // ---- Écrans (intro de niveau, mort, victoire)
-            overlay = MakeImage("Overlay", transform, null, new Color(0.1f, 0.08f, 0.16f, 0.55f));
+            overlay = MakeImage("Overlay", transform, null, new Color(0.05f, 0.06f, 0.05f, 0.62f));
             Stretch(overlay.rectTransform);
             titleText = MakeText("Title", overlay.rectTransform, 90, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), new Vector2(1000f, 140f));
             subtitleText = MakeText("Subtitle", overlay.rectTransform, 44, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1000f, 400f));
@@ -134,17 +134,18 @@ namespace LastRedemption
         void BuildTitleScreen()
         {
             // fond léger : on garde la scène 3D visible (les deux survivants sont posés sur la route)
-            var bg = MakeImage("TitleScreen", transform, null, new Color(0.1f, 0.08f, 0.16f, 0.25f));
+            var bg = MakeImage("TitleScreen", transform, null, new Color(0.05f, 0.06f, 0.05f, 0.35f));
             titleScreen = bg.rectTransform;
             Stretch(titleScreen);
 
-            var t1 = MakeText("TheLast", titleScreen, 76, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -230f), new Vector2(1000f, 100f));
-            t1.text = "THE LAST";
-            var t2 = MakeText("Redemption", titleScreen, 130, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -345f), new Vector2(1060f, 150f));
-            t2.text = "REDEMPTION";
-            t2.color = Palette.Title;
-            var t3 = MakeText("Sub", titleScreen, 38, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -450f), new Vector2(1000f, 60f));
-            t3.text = "Remake mobile 3D · prototype";
+            var t1 = MakeText("Tagline", titleScreen, 40, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -200f), new Vector2(1000f, 60f));
+            t1.text = "LA NATURE A GARDÉ LES RUINES";
+            t1.color = Palette.Title;
+            var t2 = MakeText("Name", titleScreen, 190, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -330f), new Vector2(1060f, 210f));
+            t2.text = "GREYVINE";
+            t2.color = Palette.Ink;
+            var t3 = MakeText("Sub", titleScreen, 36, FontStyle.Normal, new Vector2(0.5f, 1f), new Vector2(0f, -455f), new Vector2(1000f, 60f));
+            t3.text = "Remake mobile 3D de The Last Redemption · prototype";
 
             var t4 = MakeText("Choose", titleScreen, 54, FontStyle.Bold, new Vector2(0.5f, 0f), new Vector2(0f, 470f), new Vector2(1000f, 80f));
             t4.text = "Choisis ton survivant";
@@ -198,7 +199,7 @@ namespace LastRedemption
             if (danger.gameObject.activeSelf)
             {
                 var img = danger.GetComponent<Image>();
-                img.color = new Color(0.7f, 0.08f, 0.16f, 0.35f + Mathf.Sin(Time.time * 12f) * 0.15f);
+                img.color = new Color(0.55f, 0.12f, 0.08f, 0.4f + Mathf.Sin(Time.time * 12f) * 0.15f);
             }
         }
 
@@ -312,7 +313,7 @@ namespace LastRedemption
             t.fontSize = size;
             t.fontStyle = style;
             t.alignment = TextAnchor.MiddleCenter;
-            t.color = Color.white;
+            t.color = Palette.Ink;
             t.horizontalOverflow = HorizontalWrapMode.Overflow;
             t.verticalOverflow = VerticalWrapMode.Overflow;
             t.raycastTarget = false;

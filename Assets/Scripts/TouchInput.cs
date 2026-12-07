@@ -3,7 +3,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 #endif
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Lecture des entrées, compatible avec le nouvel Input System (par défaut dans Unity 6)

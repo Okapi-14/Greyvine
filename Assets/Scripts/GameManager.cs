@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Cœur du jeu : états (titre / intro / en jeu / mort / niveau fini / victoire), vagues d'ennemis,
@@ -13,7 +13,7 @@ namespace LastRedemption
     /// </summary>
     public class GameManager : MonoBehaviour
     {
-        [Tooltip("Matériau de base des modèles (URP Lit). Créé automatiquement par le menu The Last Redemption.")]
+        [Tooltip("Matériau de base des modèles (URP Lit). Créé automatiquement par le menu Greyvine.")]
         public Material litMaterial;
 
         [Tooltip("Repartir du niveau 1 au lancement (pratique pour tester).")]
@@ -88,28 +88,29 @@ namespace LastRedemption
             ShowTitle();
         }
 
-        /// <summary>Soleil avec ombres douces, lumière ambiante chaude et brouillard couleur ciel.</summary>
+        /// <summary>Ambiance post-apocalyptique : soleil rasant, lumière ambiante désaturée, brume épaisse.</summary>
         void SetupLighting()
         {
             foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
                 if (l.type == LightType.Directional) Destroy(l.gameObject);
             var sun = new GameObject("Sun").AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = Color.white;
-            sun.intensity = 1.3f;
+            // soleil bas et chaud qui perce la brume, ombres longues des immeubles sur l'avenue
+            sun.color = Palette.Hex(0xffd6a0);
+            sun.intensity = 1.5f;
             sun.shadows = LightShadows.Soft;
-            sun.shadowStrength = 0.6f;
-            sun.transform.rotation = Quaternion.Euler(55f, -25f, 0f);
+            sun.shadowStrength = 0.7f;
+            sun.transform.rotation = Quaternion.Euler(62f, 100f, 0f);
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Palette.Hex(0xfff1e0);
-            RenderSettings.ambientEquatorColor = Palette.Hex(0xd8c8b0);
-            RenderSettings.ambientGroundColor = Palette.Hex(0x5d7a4a);
+            RenderSettings.ambientSkyColor = Palette.Hex(0xd3dacd);
+            RenderSettings.ambientEquatorColor = Palette.Hex(0x8b938a);
+            RenderSettings.ambientGroundColor = Palette.Hex(0x3a4032);
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
             RenderSettings.fogColor = Palette.Sky;
-            RenderSettings.fogStartDistance = 24f;
-            RenderSettings.fogEndDistance = 48f;
+            RenderSettings.fogStartDistance = 13f;
+            RenderSettings.fogEndDistance = 40f;
         }
 
         void ShowTitle()

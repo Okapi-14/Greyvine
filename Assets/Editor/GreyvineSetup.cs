@@ -3,19 +3,19 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 
-namespace LastRedemption.EditorTools
+namespace Greyvine.EditorTools
 {
     /// <summary>
-    /// Menu « The Last Redemption » dans la barre de Unity :
+    /// Menu « Greyvine » dans la barre de Unity :
     /// crée la scène prête à jouer en un clic, et règle le projet en mobile portrait.
     /// </summary>
-    public static class LastRedemptionSetup
+    public static class GreyvineSetup
     {
-        const string Root = "Assets/LastRedemption";
-        const string ScenePath = Root + "/Scenes/LastRedemption.unity";
+        const string Root = "Assets/Greyvine";
+        const string ScenePath = Root + "/Scenes/Greyvine.unity";
         const string MaterialPath = Root + "/Materials/LowPolyLit.mat";
 
-        [MenuItem("The Last Redemption/1. Créer la scène de jeu")]
+        [MenuItem("Greyvine/1. Créer la scène de jeu")]
         public static void CreateScene()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
@@ -48,26 +48,26 @@ namespace LastRedemption.EditorTools
             scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
 
-            EditorUtility.DisplayDialog("The Last Redemption",
+            EditorUtility.DisplayDialog("Greyvine",
                 "Scène créée : " + ScenePath +
                 "\n\nMets la vue Game en résolution portrait (ex. 1080x1920) puis appuie sur Play." +
                 "\nDans l'éditeur : clic gauche pour choisir le personnage, puis clic/glisser pour bouger (ou ZQSD / flèches).", "OK");
         }
 
-        [MenuItem("The Last Redemption/2. Régler le projet en mobile portrait")]
+        [MenuItem("Greyvine/2. Régler le projet en mobile portrait")]
         public static void SetPortrait()
         {
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
-            EditorUtility.DisplayDialog("The Last Redemption",
+            EditorUtility.DisplayDialog("Greyvine",
                 "Orientation par défaut : Portrait.\nPense à passer la plateforme sur Android ou iOS dans Build Profiles.", "OK");
         }
 
-        [MenuItem("The Last Redemption/3. Créer le .exe Windows")]
+        [MenuItem("Greyvine/3. Créer le .exe Windows")]
         public static void BuildWindows()
         {
             if (!System.IO.File.Exists(ScenePath))
             {
-                EditorUtility.DisplayDialog("The Last Redemption",
+                EditorUtility.DisplayDialog("Greyvine",
                     "La scène n'existe pas encore. Utilise d'abord « 1. Créer la scène de jeu ».", "OK");
                 return;
             }
@@ -79,7 +79,7 @@ namespace LastRedemption.EditorTools
             PlayerSettings.defaultScreenHeight = 960;
             PlayerSettings.resizableWindow = true;
 
-            string exePath = "Builds/Windows/TheLastRedemption.exe";
+            string exePath = "Builds/Windows/Greyvine.exe";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { ScenePath },
@@ -91,26 +91,26 @@ namespace LastRedemption.EditorTools
             if (report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded)
             {
                 EditorUtility.RevealInFinder(exePath);
-                EditorUtility.DisplayDialog("The Last Redemption",
+                EditorUtility.DisplayDialog("Greyvine",
                     "C'est prêt ! Le jeu est dans le dossier Builds/Windows de ton projet.\n" +
-                    "Double-clique sur TheLastRedemption.exe pour jouer.\n" +
+                    "Double-clique sur Greyvine.exe pour jouer.\n" +
                     "Garde tout le dossier ensemble : le .exe a besoin des fichiers à côté.", "OK");
             }
             else
             {
-                EditorUtility.DisplayDialog("The Last Redemption",
+                EditorUtility.DisplayDialog("Greyvine",
                     "Le build a échoué. Regarde la Console pour voir l'erreur.\n" +
                     "Si Unity dit que Windows n'est pas installé, ajoute le module « Windows Build Support » dans Unity Hub.", "OK");
             }
         }
 
-        [MenuItem("The Last Redemption/4. Remettre la progression à zéro")]
+        [MenuItem("Greyvine/4. Remettre la progression à zéro")]
         public static void ResetProgress()
         {
             PlayerPrefs.DeleteKey("tlr_level");
             PlayerPrefs.DeleteKey("tlr_best");
             PlayerPrefs.Save();
-            Debug.Log("The Last Redemption : progression et record remis à zéro.");
+            Debug.Log("Greyvine : progression et record remis à zéro.");
         }
 
         static Material GetOrCreateMaterial()

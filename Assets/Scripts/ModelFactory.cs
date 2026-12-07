@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Fabrique de modèles 3D low-poly en code : primitives Unity (cube, sphère, capsule, cylindre)
@@ -13,7 +13,7 @@ namespace LastRedemption
     {
         public enum Shape { Cube, Sphere, Capsule, Cylinder, Ico, IcoSmooth, Cone }
 
-        /// <summary>Matériau de base (URP Lit), créé par le menu The Last Redemption. Cloné pour chaque couleur.</summary>
+        /// <summary>Matériau de base (URP Lit), créé par le menu Greyvine. Cloné pour chaque couleur.</summary>
         public static Material BaseMaterial;
 
         static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
@@ -36,6 +36,59 @@ namespace LastRedemption
             if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.15f);
             materials[color] = m;
             return m;
+        }
+
+        /// <summary>Matériau texturé (non partagé), pour les façades dont la répétition dépend de la taille.</summary>
+        public static Material Textured(Texture2D texture, Vector2 tiling)
+        {
+            var m = new Material(Lit(Color.white)) { name = "Facade" };
+            if (m.HasProperty("_BaseMap")) { m.SetTexture("_BaseMap", texture); m.SetTextureScale("_BaseMap", tiling); }
+            if (m.HasProperty("_MainTex")) { m.SetTexture("_MainTex", texture); m.SetTextureScale("_MainTex", tiling); }
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.05f);
+            return m;
+        }
+
+        /// <summary>
+        /// Texture de façade dessinée pixel par pixel : béton taché de coulures, fenêtres sombres,
+        /// certaines brisées, d'autres condamnées par des planches. Un motif = 2 x 2 unités.
+        /// </summary>
+        public static Texture2D FacadeTexture(Color concrete, Color stain, int seed)
+        {
+            const int S = 64;
+            var rng = new System.Random(seed);
+            var px = new Color32[S * S];
+            for (int i = 0; i < px.Length; i++) px[i] = concrete;
+
+            void Fill(int x0, int y0, int w, int h, Color c, float alpha = 1f)
+            {
+                for (int y = Mathf.Max(0, y0); y < Mathf.Min(S, y0 + h); y++)
+                    for (int x = Mathf.Max(0, x0); x < Mathf.Min(S, x0 + w); x++)
+                        px[y * S + x] = Color.Lerp(px[y * S + x], c, alpha);
+            }
+
+            for (int i = 0; i < 8; i++)   // coulures verticales
+                Fill(rng.Next(S), rng.Next(S / 2), 1 + rng.Next(4), 16 + rng.Next(40), stain, 0.15f + (float)rng.NextDouble() * 0.15f);
+
+            var window = new Color(0.11f, 0.12f, 0.12f);
+            for (int r = 0; r < 2; r++)
+            {
+                for (int k = 0; k < 2; k++)
+                {
+                    int wx = 7 + k * 32, wy = 8 + r * 32;
+                    Fill(wx - 1, wy - 3, 20, 2, new Color(0f, 0f, 0f), 0.35f);      // appui de fenêtre
+                    Fill(wx, wy, 18, 21, window);
+                    double roll = rng.NextDouble();
+                    if (roll < 0.25)
+                        for (int j = 0; j < 4; j++) Fill(wx - 1, wy + 2 + j * 5, 20, 3, Palette.Wood);   // planches
+                    else if (roll < 0.5)
+                        for (int n = 0; n < 12; n++) Fill(wx, wy + 20 - n, 12 - n, 1, new Color(0.78f, 0.82f, 0.8f), 0.35f); // vitre brisée
+                }
+            }
+
+            var t = new Texture2D(S, S, TextureFormat.RGBA32, true) { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear };
+            t.SetPixels32(px);
+            t.Apply();
+            return t;
         }
 
         // ------------------------------------------------------------ Maillages

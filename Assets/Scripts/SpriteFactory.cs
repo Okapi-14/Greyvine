@@ -1,7 +1,7 @@
 using System.Collections;
 using UnityEngine;
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Génère les sprites en code (carré, cercle, anneau) : aucun asset à importer.

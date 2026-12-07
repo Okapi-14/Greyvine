@@ -1,8 +1,8 @@
 using System.Collections.Generic;
 using UnityEngine;
-using Shape = LastRedemption.ModelFactory.Shape;
+using Shape = Greyvine.ModelFactory.Shape;
 
-namespace LastRedemption
+namespace Greyvine
 {
     /// <summary>
     /// Base commune. La logique du jeu se fait sur le sol, en 2D : Pos.x = gauche/droite, Pos.y = profondeur.
@@ -90,6 +90,17 @@ namespace LastRedemption
                 ModelFactory.Part(p.shield, Shape.Ico, Palette.Shield, new Vector3(Mathf.Cos(a), 0.8f, Mathf.Sin(a)) * 0.95f, 0.28f, false);
             }
             p.shield.gameObject.SetActive(false);
+
+            // anneau ambre au sol : on repère son survivant d'un coup d'œil
+            var halo = ModelFactory.Group("Halo", p.Root);
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * Mathf.PI / 8f;
+                var dash = ModelFactory.Part(halo, Shape.Cube, Palette.Halo, new Vector3(Mathf.Cos(a), 0f, Mathf.Sin(a)) * 1.1f,
+                                             new Vector3(0.08f, 0.02f, 0.36f), false);
+                dash.transform.localRotation = Quaternion.Euler(0f, -a * Mathf.Rad2Deg, 0f);
+            }
+            halo.localPosition = new Vector3(0f, 0.03f, 0f);
             return p;
         }
 
@@ -168,7 +179,7 @@ namespace LastRedemption
 
                 case EnemyType.Cracheur:
                     e.Flashing(ModelFactory.Part(b, Shape.IcoSmooth, def.Body, new Vector3(0f, 0.5f, 0f), new Vector3(1f, 0.9f, 1f)));
-                    var pus = Palette.Hex(0xb6f25a);
+                    var pus = Palette.Hex(0xa3b04e);
                     e.Flashing(ModelFactory.Part(b, Shape.Sphere, pus, new Vector3(-0.3f, 0.85f, -0.1f), 0.32f));
                     e.Flashing(ModelFactory.Part(b, Shape.Sphere, pus, new Vector3(0.32f, 0.7f, -0.2f), 0.26f));
                     e.Flashing(ModelFactory.Part(b, Shape.Sphere, pus, new Vector3(0.05f, 0.95f, 0.15f), 0.22f));
@@ -179,7 +190,7 @@ namespace LastRedemption
                 default:
                     e.Flashing(ModelFactory.Part(b, Shape.Cube, def.Body, new Vector3(0f, 0.7f, 0f), new Vector3(1.2f, 1f, 0.95f)));
                     e.Flashing(ModelFactory.Part(b, Shape.Cube, def.Body, new Vector3(0f, 1.32f, 0.05f), new Vector3(0.55f, 0.35f, 0.5f)));
-                    var plate = Palette.Hex(0x5b3a96);
+                    var plate = Palette.Hex(0x3a3244);
                     for (int s = -1; s <= 1; s += 2)
                     {
                         e.Flashing(ModelFactory.Part(b, Shape.Sphere, def.Body, new Vector3(s * 0.72f, 1f, 0f), 0.55f));
@@ -326,8 +337,9 @@ namespace LastRedemption
             var g = ModelFactory.Group("Crate", b.Root);
             g.localScale = Vector3.one * 1.3f;
             var c = GameData.BonusColor(type);
-            ModelFactory.Part(g, Shape.Cube, c, Vector3.zero, 0.6f);
-            ModelFactory.Part(g, Shape.Cube, Color.white, Vector3.zero, new Vector3(0.62f, 0.15f, 0.62f), false);
+            // caisse en bois avec une bande de couleur pour reconnaître le bonus
+            ModelFactory.Part(g, Shape.Cube, Palette.Wood, Vector3.zero, 0.6f);
+            ModelFactory.Part(g, Shape.Cube, c, Vector3.zero, new Vector3(0.62f, 0.18f, 0.62f), false);
             if (type == BonusType.Soin)
             {
                 ModelFactory.Part(g, Shape.Cube, Color.white, new Vector3(0f, 0.45f, 0f), new Vector3(0.12f, 0.35f, 0.12f));
