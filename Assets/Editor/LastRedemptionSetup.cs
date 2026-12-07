@@ -13,7 +13,7 @@ namespace LastRedemption.EditorTools
     {
         const string Root = "Assets/LastRedemption";
         const string ScenePath = Root + "/Scenes/LastRedemption.unity";
-        const string MaterialPath = Root + "/Materials/SpriteUnlit.mat";
+        const string MaterialPath = Root + "/Materials/LowPolyLit.mat";
 
         [MenuItem("The Last Redemption/1. Créer la scène de jeu")]
         public static void CreateScene()
@@ -32,14 +32,14 @@ namespace LastRedemption.EditorTools
             var cam = Camera.main;
             if (cam)
             {
-                cam.orthographic = true;
+                cam.orthographic = false;
                 cam.clearFlags = CameraClearFlags.SolidColor;
-                cam.backgroundColor = Palette.Void;
+                cam.backgroundColor = Palette.Sky;
             }
 
             var game = new GameObject("Game");
             var gm = game.AddComponent<GameManager>();
-            gm.spriteMaterial = mat;
+            gm.litMaterial = mat;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
 
@@ -118,9 +118,11 @@ namespace LastRedemption.EditorTools
             var mat = AssetDatabase.LoadAssetAtPath<Material>(MaterialPath);
             if (mat) return mat;
 
-            var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (!shader) shader = Shader.Find("Sprites/Default");
+            // Matériau de base des modèles low-poly : URP Lit, peu brillant. Le jeu le clone pour chaque couleur.
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (!shader) shader = Shader.Find("Standard");
             mat = new Material(shader);
+            if (mat.HasProperty("_Smoothness")) mat.SetFloat("_Smoothness", 0.15f);
             AssetDatabase.CreateAsset(mat, MaterialPath);
             AssetDatabase.SaveAssets();
             return mat;

@@ -1,0 +1,173 @@
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace LastRedemption
+{
+    /// <summary>
+    /// Fabrique de modèles 3D low-poly en code : primitives Unity (cube, sphère, capsule, cylindre)
+    /// et maillages à facettes générés (icosaèdre, cône). Aucun asset à importer.
+    /// Les matériaux sont partagés par couleur pour limiter les draw calls.
+    /// </summary>
+    public static class ModelFactory
+    {
+        public enum Shape { Cube, Sphere, Capsule, Cylinder, Ico, IcoSmooth, Cone }
+
+        /// <summary>Matériau de base (URP Lit), créé par le menu The Last Redemption. Cloné pour chaque couleur.</summary>
+        public static Material BaseMaterial;
+
+        static readonly Dictionary<Color, Material> materials = new Dictionary<Color, Material>();
+        static readonly Dictionary<Shape, Mesh> meshes = new Dictionary<Shape, Mesh>();
+
+        // ------------------------------------------------------------ Matériaux
+        public static Material Lit(Color color)
+        {
+            if (materials.TryGetValue(color, out var m) && m) return m;
+            if (!BaseMaterial)
+            {
+                var shader = Shader.Find("Universal Render Pipeline/Lit");
+                if (!shader) shader = Shader.Find("Standard");
+                BaseMaterial = new Material(shader);
+            }
+            m = new Material(BaseMaterial) { name = "Lit_" + ColorUtility.ToHtmlStringRGB(color) };
+            if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", color);
+            if (m.HasProperty("_Color")) m.SetColor("_Color", color);
+            if (m.HasProperty("_Smoothness")) m.SetFloat("_Smoothness", 0.15f);
+            if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", 0.15f);
+            materials[color] = m;
+            return m;
+        }
+
+        // ------------------------------------------------------------ Maillages
+        public static Mesh GetMesh(Shape shape)
+        {
+            if (meshes.TryGetValue(shape, out var mesh) && mesh) return mesh;
+            switch (shape)
+            {
+                case Shape.Cube: mesh = Builtin(PrimitiveType.Cube); break;
+                case Shape.Sphere: mesh = Builtin(PrimitiveType.Sphere); break;
+                case Shape.Capsule: mesh = Builtin(PrimitiveType.Capsule); break;
+                case Shape.Cylinder: mesh = Builtin(PrimitiveType.Cylinder); break;
+                case Shape.Ico: mesh = Icosphere(0); break;
+                case Shape.IcoSmooth: mesh = Icosphere(1); break;
+                default: mesh = Cone(6); break;
+            }
+            meshes[shape] = mesh;
+            return mesh;
+        }
+
+        static Mesh Builtin(PrimitiveType type)
+        {
+            var go = GameObject.CreatePrimitive(type);
+            var mesh = go.GetComponent<MeshFilter>().sharedMesh;
+            Object.Destroy(go);
+            return mesh;
+        }
+
+        /// <summary>Icosaèdre de rayon 0.5, subdivisé « level » fois, à facettes plates.</summary>
+        static Mesh Icosphere(int level)
+        {
+            float t = (1f + Mathf.Sqrt(5f)) / 2f;
+            var v = new List<Vector3>
+            {
+                new Vector3(-1, t, 0), new Vector3(1, t, 0), new Vector3(-1, -t, 0), new Vector3(1, -t, 0),
+                new Vector3(0, -1, t), new Vector3(0, 1, t), new Vector3(0, -1, -t), new Vector3(0, 1, -t),
+                new Vector3(t, 0, -1), new Vector3(t, 0, 1), new Vector3(-t, 0, -1), new Vector3(-t, 0, 1),
+            };
+            var f = new List<int>
+            {
+                0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8,
+                3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1,
+            };
+            for (int l = 0; l < level; l++)
+            {
+                var next = new List<int>();
+                var cache = new Dictionary<long, int>();
+                int Mid(int a, int b)
+                {
+                    long key = a < b ? ((long)a << 32) + b : ((long)b << 32) + a;
+                    if (cache.TryGetValue(key, out int i)) return i;
+                    v.Add((v[a] + v[b]) * 0.5f);
+                    cache[key] = v.Count - 1;
+                    return v.Count - 1;
+                }
+                for (int i = 0; i < f.Count; i += 3)
+                {
+                    int a = f[i], b = f[i + 1], c = f[i + 2];
+                    int ab = Mid(a, b), bc = Mid(b, c), ca = Mid(c, a);
+                    next.AddRange(new[] { a, ab, ca, b, bc, ab, c, ca, bc, ab, bc, ca });
+                }
+                f = next;
+            }
+            for (int i = 0; i < v.Count; i++) v[i] = v[i].normalized * 0.5f;
+            return Flat(v, f, "Ico" + level);
+        }
+
+        /// <summary>Cône de hauteur 1 et de rayon 0.5, centré, pointe vers le haut.</summary>
+        static Mesh Cone(int sides)
+        {
+            var v = new List<Vector3> { new Vector3(0f, 0.5f, 0f), new Vector3(0f, -0.5f, 0f) };
+            var f = new List<int>();
+            for (int i = 0; i < sides; i++)
+            {
+                float a = i * Mathf.PI * 2f / sides;
+                v.Add(new Vector3(Mathf.Cos(a) * 0.5f, -0.5f, Mathf.Sin(a) * 0.5f));
+            }
+            for (int i = 0; i < sides; i++)
+            {
+                int a = 2 + i, b = 2 + (i + 1) % sides;
+                f.AddRange(new[] { 0, b, a, 1, a, b });
+            }
+            return Flat(v, f, "Cone");
+        }
+
+        /// <summary>
+        /// Duplique les sommets par triangle pour obtenir l'effet facettes du low-poly.
+        /// Les formes sont convexes et centrées : on oriente chaque triangle pour que sa normale pointe vers l'extérieur.
+        /// </summary>
+        static Mesh Flat(List<Vector3> v, List<int> f, string name)
+        {
+            var verts = new Vector3[f.Count];
+            var tris = new int[f.Count];
+            for (int i = 0; i < f.Count; i += 3)
+            {
+                Vector3 a = v[f[i]], b = v[f[i + 1]], c = v[f[i + 2]];
+                if (Vector3.Dot(Vector3.Cross(b - a, c - a), a + b + c) < 0f) (b, c) = (c, b);
+                verts[i] = a; verts[i + 1] = b; verts[i + 2] = c;
+                tris[i] = i; tris[i + 1] = i + 1; tris[i + 2] = i + 2;
+            }
+            var mesh = new Mesh { name = name, vertices = verts, triangles = tris };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
+        }
+
+        // ------------------------------------------------------------ Assemblage
+        /// <summary>Ajoute une pièce au modèle. Le cylindre Unity fait 2 de haut : on le ramène à 1 (la capsule garde 2 de haut, comme dans l'aperçu web).</summary>
+        public static MeshRenderer Part(Transform parent, Shape shape, Color color, Vector3 pos, Vector3 scale,
+                                        bool castShadow = true, string name = null)
+        {
+            var go = new GameObject(name ?? shape.ToString());
+            go.transform.SetParent(parent, false);
+            go.transform.localPosition = pos;
+            if (shape == Shape.Cylinder) scale.y *= 0.5f;
+            go.transform.localScale = scale;
+            go.AddComponent<MeshFilter>().sharedMesh = GetMesh(shape);
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = Lit(color);
+            mr.shadowCastingMode = castShadow ? ShadowCastingMode.On : ShadowCastingMode.Off;
+            mr.receiveShadows = true;
+            return mr;
+        }
+
+        public static MeshRenderer Part(Transform parent, Shape shape, Color color, Vector3 pos, float size, bool castShadow = true)
+            => Part(parent, shape, color, pos, Vector3.one * size, castShadow);
+
+        public static Transform Group(string name, Transform parent)
+        {
+            var t = new GameObject(name).transform;
+            t.SetParent(parent, false);
+            return t;
+        }
+    }
+}

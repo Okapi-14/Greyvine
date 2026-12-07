@@ -7,13 +7,14 @@ namespace LastRedemption
     /// Cœur du jeu : états (titre / intro / en jeu / mort / niveau fini / victoire), vagues d'ennemis,
     /// boss, collisions, bonus, caméra. Il suffit de le mettre sur un GameObject vide dans une scène.
     ///
-    /// Repère : le monde fait 9 unités de large (de -4.5 à 4.5), la hauteur suit l'écran du téléphone.
-    /// Les ennemis arrivent par le haut, le joueur se tient en bas et tire automatiquement vers le haut.
+    /// Repère : la logique se fait sur le sol en 2D, 9 unités de large (X de -4.5 à 4.5) et 17 de profondeur
+    /// (Y de -8.5 à 8.5, affiché en Z). Les ennemis arrivent du fond, le joueur se tient devant la caméra
+    /// et tire automatiquement vers l'avant. Caméra fixe en hauteur derrière le joueur, façon hyper-casual.
     /// </summary>
     public class GameManager : MonoBehaviour
     {
-        [Tooltip("Matériau des sprites (non éclairé). Créé automatiquement par le menu The Last Redemption.")]
-        public Material spriteMaterial;
+        [Tooltip("Matériau de base des modèles (URP Lit). Créé automatiquement par le menu The Last Redemption.")]
+        public Material litMaterial;
 
         [Tooltip("Repartir du niveau 1 au lancement (pratique pour tester).")]
         public bool alwaysStartAtLevel1;
@@ -23,6 +24,9 @@ namespace LastRedemption
         const string SaveLevel = "tlr_level";
         const string SaveBest = "tlr_best";
         const float HalfWidth = 4.5f;
+        const float HalfDepth = 8.5f;
+        static readonly Vector3 CameraPos = new Vector3(0f, 12.5f, -14f);
+        static readonly Vector3 CameraLook = new Vector3(0f, 0f, 0f);
         const float PlayerBulletSpeed = 15f;
         const float ScrollSpeed = 1.6f;
 
@@ -33,25 +37,28 @@ namespace LastRedemption
 
         State state;
         int charIndex, levelIndex, waveIndex, spawned, killed, score, best, unlocked;
-        float halfH, stateTimer, shake, scroll, bossWarning, lastAspect;
+        float stateTimer, shake, scroll, bossWarning, lastAspect;
+        bool hasGround;
+        Vector2 lastGround;
+        readonly List<Transform> titleModels = new List<Transform>();
         Camera cam;
         Hud hud;
         Background background;
         BulletSystem bullets;
-        ParticleSystem2D particles;
+        Confetti particles;
         Transform levelRoot, worldRoot;
         Player player;
         Boss boss;
 
         LevelDef Level => GameData.Levels[levelIndex];
-        float Top => halfH;
-        float Bottom => -halfH;
+        float Top => HalfDepth;
+        float Bottom => -HalfDepth;
 
         // ------------------------------------------------------------ Initialisation
         void Awake()
         {
             Application.targetFrameRate = 60;
-            SpriteFactory.Material = spriteMaterial ? spriteMaterial : FindSpriteMaterial();
+            ModelFactory.BaseMaterial = litMaterial;
 
             cam = Camera.main;
             if (!cam)
@@ -59,13 +66,16 @@ namespace LastRedemption
                 var camGo = new GameObject("Main Camera") { tag = "MainCamera" };
                 cam = camGo.AddComponent<Camera>();
             }
-            cam.orthographic = true;
+            cam.orthographic = false;
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = Palette.Void;
+            cam.backgroundColor = Palette.Sky;
+            cam.nearClipPlane = 0.1f;
+            cam.farClipPlane = 100f;
+            SetupLighting();
 
             worldRoot = new GameObject("World").transform;
             background = new Background(worldRoot);
-            particles = new ParticleSystem2D(worldRoot);
+            particles = new Confetti(worldRoot);
             bullets = new BulletSystem(worldRoot);
             hud = Hud.Create();
             FitCamera();
@@ -78,16 +88,34 @@ namespace LastRedemption
             ShowTitle();
         }
 
-        static Material FindSpriteMaterial()
+        /// <summary>Soleil avec ombres douces, lumière ambiante chaude et brouillard couleur ciel.</summary>
+        void SetupLighting()
         {
-            var shader = Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default");
-            if (!shader) shader = Shader.Find("Sprites/Default");
-            return shader ? new Material(shader) : null;
+            foreach (var l in FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (l.type == LightType.Directional) Destroy(l.gameObject);
+            var sun = new GameObject("Sun").AddComponent<Light>();
+            sun.type = LightType.Directional;
+            sun.color = Color.white;
+            sun.intensity = 1.3f;
+            sun.shadows = LightShadows.Soft;
+            sun.shadowStrength = 0.6f;
+            sun.transform.rotation = Quaternion.Euler(55f, -25f, 0f);
+
+            RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
+            RenderSettings.ambientSkyColor = Palette.Hex(0xfff1e0);
+            RenderSettings.ambientEquatorColor = Palette.Hex(0xd8c8b0);
+            RenderSettings.ambientGroundColor = Palette.Hex(0x5d7a4a);
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogColor = Palette.Sky;
+            RenderSettings.fogStartDistance = 24f;
+            RenderSettings.fogEndDistance = 48f;
         }
 
         void ShowTitle()
         {
             ClearLevel();
+            HideTitleModels();
             player = null;
             state = State.Title;
             stateTimer = 0f;
@@ -98,6 +126,21 @@ namespace LastRedemption
             if (best > 0) footer += "Record : " + best + "\n";
             footer += "Glisse pour bouger · tir automatique";
             hud.ShowTitle(true, footer);
+
+            // les deux survivants posés sur la route, au-dessus des cartes de choix
+            for (int i = 0; i < GameData.Characters.Length; i++)
+            {
+                var m = Player.BuildSurvivor(GameData.Characters[i], worldRoot);
+                m.localPosition = new Vector3(i == 0 ? -1.9f : 1.9f, 0f, Bottom + 3.5f);
+                m.localScale = Vector3.one * 2.2f;
+                titleModels.Add(m);
+            }
+        }
+
+        void HideTitleModels()
+        {
+            foreach (var m in titleModels) if (m) Destroy(m.gameObject);
+            titleModels.Clear();
         }
 
         void ClearLevel()
@@ -110,8 +153,7 @@ namespace LastRedemption
             mines.Clear();
             bonuses.Clear();
             boss = null;
-            foreach (var b in bullets.Player) b.Dead = true;
-            bullets.ClearEnemy();
+            bullets.ClearAll();
         }
 
         void StartLevel(int index)
@@ -122,6 +164,7 @@ namespace LastRedemption
             int health = player != null ? Mathf.Max(player.Health, Mathf.CeilToInt(def.Health / 2f)) : def.Health;
 
             ClearLevel();
+            HideTitleModels();
             player = Player.Create(def, new Vector2(0f, Bottom + 2.5f), health, levelRoot);
             waveIndex = spawned = killed = 0;
             bossWarning = 0f;
@@ -148,6 +191,8 @@ namespace LastRedemption
             float speed = state == State.Playing ? ScrollSpeed : ScrollSpeed * 0.4f;
             scroll += speed * dt;
             background.Tick(scroll, dt, speed);
+            for (int i = 0; i < titleModels.Count; i++)
+                titleModels[i].localRotation = Quaternion.Euler(0f, 180f + Mathf.Sin(stateTimer * 1.5f + i * 2f) * 28f, 0f);
             particles.Tick(dt);
 
             bool tapped = drag.JustPressed || TouchInput.ConfirmKeyDown();
@@ -197,7 +242,7 @@ namespace LastRedemption
                     break;
             }
 
-            bullets.Tick(state == State.Playing ? dt : 0f, new Rect(-HalfWidth - 1f, Bottom - 1f, HalfWidth * 2f + 2f, halfH * 2f + 2f));
+            bullets.Tick(state == State.Playing ? dt : 0f, new Rect(-HalfWidth - 2f, Bottom - 2f, HalfWidth * 2f + 4f, HalfDepth * 2f + 5f));
         }
 
         void TickPlaying(float dt)
@@ -235,9 +280,9 @@ namespace LastRedemption
             TickMines(dt);
             TickBonuses(dt);
 
-            foreach (var e in enemies) e.Sync(dt);
+            foreach (var e in enemies) e.Sync(dt, player.Pos);
             if (boss != null) boss.Sync(dt);
-            if (player != null) player.Sync(Time.time);
+            if (player != null && !player.Dead) player.Sync(Time.time);
             RefreshHud();
         }
 
@@ -247,19 +292,22 @@ namespace LastRedemption
             float speedMul = p.Def.Speed * (p.SpeedTimer > 0f ? 1.4f : 1f);
             Vector2 move = Vector2.zero;
 
-            // Glisser : le personnage suit le déplacement relatif du doigt.
-            if (drag.Active)
+            // Glisser : le personnage suit le déplacement relatif du doigt, mesuré sur le sol
+            // (rayon caméra -> sol), pour que le geste corresponde à ce qu'on voit en perspective.
+            if (drag.Active && GroundPoint(drag.Position, out Vector2 ground))
             {
-                float unitsPerPixel = cam.orthographicSize * 2f / Screen.height;
-                move = drag.DeltaPx * unitsPerPixel * speedMul * 1.15f;
+                if (hasGround && !drag.JustPressed) move = (ground - lastGround) * speedMul * 1.15f;
+                lastGround = ground;
+                hasGround = true;
             }
+            else hasGround = false;
 
             Vector2 keys = TouchInput.GetKeyboard();
             if (keys != Vector2.zero) move = keys * 6f * speedMul * dt;
 
             p.Pos.x = Mathf.Clamp(p.Pos.x + move.x, -HalfWidth + 0.5f, HalfWidth - 0.5f);
             p.Pos.y = Mathf.Clamp(p.Pos.y + move.y, Bottom + 0.6f, Top - 3f);
-            float targetTilt = Mathf.Clamp(move.x * 4f, -0.4f, 0.4f);
+            float targetTilt = Mathf.Clamp(move.x * 3f, -0.5f, 0.5f);
             p.Tilt = Mathf.Lerp(p.Tilt, targetTilt, 0.5f) * 0.9f;
 
             p.Invulnerable -= dt;
@@ -279,10 +327,11 @@ namespace LastRedemption
                 {
                     float a = i * 0.22f;
                     var dir = new Vector2(Mathf.Sin(a), Mathf.Cos(a));
-                    bullets.FirePlayer(player.Pos + new Vector2(dir.x * 0.3f, 0.5f), dir * PlayerBulletSpeed);
+                    bullets.FirePlayer(player.Pos + new Vector2(0.17f + dir.x * 0.3f, 0.6f), dir * PlayerBulletSpeed);
                 }
             }
-            else bullets.FirePlayer(player.Pos + new Vector2(0f, 0.5f), Vector2.up * PlayerBulletSpeed);
+            else bullets.FirePlayer(player.Pos + new Vector2(0.17f, 0.6f), Vector2.up * PlayerBulletSpeed);
+            player.Recoil = 1f;
         }
 
         // ------------------------------------------------------------ Vagues
@@ -350,6 +399,7 @@ namespace LastRedemption
                 e.ShootTimer -= dt;
                 if (e.ShootTimer <= 0f && e.Pos.y < Top - 0.5f)
                 {
+                    e.Squash = 1f;
                     if (!brute)
                     {
                         e.ShootTimer = Random.Range(1.4f, 2f) / sp;
@@ -401,7 +451,7 @@ namespace LastRedemption
                     b.Dead = true;
                     boss.Health--;
                     boss.Flash();
-                    particles.Burst(b.Pos, new Color(1f, 0.7f, 0.42f), 2, 3f, 0.25f);
+                    particles.Burst(b.Pos, Palette.Hex(0xffb36b), 1, 3f, 0.3f, 1.2f);
                     if (boss.Health <= 0)
                     {
                         KillBoss();
@@ -415,13 +465,14 @@ namespace LastRedemption
         {
             e.Health--;
             e.Flash();
-            particles.Burst(e.Pos, new Color(1f, 0.82f, 0.48f), 2, 3f, 0.2f);
+            e.Squash = 0.6f;
             if (e.Health > 0) return;
 
             killed++;
             score += e.Def.Score;
-            particles.Burst(e.Pos, e.Def.Body, 14, 5f, 0.55f);
-            shake = Mathf.Max(shake, 0.12f);
+            particles.Burst(e.Pos, e.Def.Body, 16, 5f, 0.7f);
+            particles.Burst(e.Pos, Color.white, 4, 3f, 0.4f);
+            shake = Mathf.Max(shake, 0.15f);
             if (Random.value < GameData.BonusDropChance)
                 bonuses.Add(BonusPickup.Create((BonusType)Random.Range(0, 4), e.Pos, levelRoot));
             e.Destroy();
@@ -461,6 +512,7 @@ namespace LastRedemption
                     }
                 }
                 b.ShootTimer = b.Enraged ? 1.1f : 1.6f;
+                b.Squash = 1f;
             }
 
             if (b.BurstLeft > 0)
@@ -493,8 +545,9 @@ namespace LastRedemption
 
         void KillBoss()
         {
-            particles.Burst(boss.Pos, Palette.BossSac, 60, 8f, 1f);
-            particles.Burst(boss.Pos, new Color(1f, 0.7f, 0.42f), 30, 6f, 0.8f);
+            particles.Burst(boss.Pos, Palette.Boss, 50, 8f, 1.1f, 1.2f);
+            particles.Burst(boss.Pos, Palette.BossSac, 30, 6f, 1f, 1.5f);
+            particles.Burst(boss.Pos, Palette.BossEye, 16, 5f, 0.9f, 1.5f);
             boss.Destroy();
             boss = null;
             score += 500;
@@ -535,13 +588,14 @@ namespace LastRedemption
                 bool remove = false;
                 if (m.Armed && Vector2.Distance(m.Pos, player.Pos) < Mine.TriggerRadius)
                 {
-                    particles.Burst(m.Pos, new Color(1f, 0.48f, 0.24f), 18, 5f, 0.6f);
+                    particles.Burst(m.Pos, Palette.Hex(0xff7a3d), 18, 5f, 0.7f);
+                    particles.Burst(m.Pos, Palette.Mine, 8, 4f, 0.6f);
                     Hurt();
                     remove = true;
                 }
                 else if (m.T > Mine.Lifetime)
                 {
-                    particles.Burst(m.Pos, new Color(0.54f, 0.35f, 0.48f), 6, 2f, 0.4f);
+                    particles.Burst(m.Pos, Palette.MineSpike, 6, 2f, 0.4f);
                     remove = true;
                 }
                 if (remove)
@@ -585,7 +639,7 @@ namespace LastRedemption
                 case BonusType.Bouclier: player.ShieldTimer = GameData.ShieldDuration; break;
             }
             hud.Toast(GameData.BonusLabel(type) + " !");
-            particles.Burst(player.Pos, GameData.BonusColor(type), 12, 3f, 0.4f);
+            particles.Burst(player.Pos, GameData.BonusColor(type), 12, 3f, 0.5f);
         }
 
         // ------------------------------------------------------------ Dégâts
@@ -606,7 +660,7 @@ namespace LastRedemption
             player.Invulnerable = 1.2f;
             shake = 0.5f;
             hud.Flash(new Color(1f, 0.15f, 0.15f, 0.45f));
-            particles.Burst(player.Pos, new Color(1f, 0.42f, 0.42f), 14, 4f);
+            particles.Burst(player.Pos, Palette.Hex(0xff6b6b), 14, 4f);
             Vibrate();
 
             if (player.Health <= 0)
@@ -614,7 +668,7 @@ namespace LastRedemption
                 state = State.Dead;
                 stateTimer = 0f;
                 shake = 1f;
-                particles.Burst(player.Pos, player.Def.Body, 30, 6f, 0.9f);
+                particles.Burst(player.Pos, player.Def.Body, 30, 6f, 1f);
                 player.Destroy();
                 SaveBestScore();
                 hud.SetBoss(false, 0f);
@@ -649,13 +703,31 @@ namespace LastRedemption
         }
 
         // ------------------------------------------------------------ Caméra
-        /// <summary>Le jeu fait toujours 9 unités de large : la hauteur visible dépend du téléphone.</summary>
+        /// <summary>
+        /// Caméra fixe en hauteur derrière le joueur. Le champ de vision s'adapte au téléphone
+        /// pour que la route fasse toujours la même largeur à l'écran au niveau du joueur.
+        /// </summary>
         void FitCamera()
         {
-            halfH = Mathf.Clamp(HalfWidth / cam.aspect, 7f, 10f);
-            cam.orthographicSize = Mathf.Max(halfH, HalfWidth / cam.aspect);
+            float dist = Vector3.Distance(CameraPos, new Vector3(0f, 0f, Bottom + 3f));
+            const float visibleHalfWidth = 4.9f;
+            float fov = 2f * Mathf.Atan(visibleHalfWidth / dist / Mathf.Max(0.1f, cam.aspect)) * Mathf.Rad2Deg;
+            cam.fieldOfView = Mathf.Clamp(fov, 40f, 75f);
             lastAspect = cam.aspect;
-            background.Resize(halfH);
+        }
+
+        bool GroundPoint(Vector2 screen, out Vector2 ground)
+        {
+            var ray = cam.ScreenPointToRay(screen);
+            var plane = new Plane(Vector3.up, Vector3.zero);
+            if (plane.Raycast(ray, out float d))
+            {
+                Vector3 p = ray.GetPoint(d);
+                ground = new Vector2(p.x, p.z);
+                return true;
+            }
+            ground = default;
+            return false;
         }
 
         void LateUpdate()
@@ -663,8 +735,9 @@ namespace LastRedemption
             if (!Mathf.Approximately(cam.aspect, lastAspect)) FitCamera();
 
             shake = Mathf.MoveTowards(shake, 0f, Time.deltaTime * 2.5f);
-            Vector2 offset = shake > 0f ? Random.insideUnitCircle * shake * 0.2f : Vector2.zero;
-            cam.transform.position = new Vector3(offset.x, offset.y, -10f);
+            Vector3 offset = shake > 0f ? (Vector3)(Random.insideUnitCircle * shake * 0.35f) : Vector3.zero;
+            cam.transform.position = CameraPos + offset;
+            cam.transform.LookAt(CameraLook + offset * 0.5f);
         }
     }
 }

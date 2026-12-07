@@ -1,113 +1,91 @@
 using System.Collections.Generic;
 using UnityEngine;
+using Shape = LastRedemption.ModelFactory.Shape;
 
 namespace LastRedemption
 {
     /// <summary>
-    /// Décor qui défile : route envahie par la végétation, marquage au sol,
-    /// voitures abandonnées, buissons et gravats. Tout est généré en code.
+    /// Décor 3D qui défile vers la caméra : route, marquage, trottoirs, arbres, voitures abandonnées
+    /// et gravats envahis par la végétation. Tout est généré en code.
     /// </summary>
     public class Background
     {
-        const float RoadHalfWidth = 2.9f;
-        const float LineSpacing = 2f;
+        const float DashSpacing = 3f;
+        const int DashCount = 16;
+        const float FarZ = 36f, NearZ = -16f;
 
         readonly Transform root;
-        readonly List<Transform> lines = new List<Transform>();
-        readonly List<Transform> vines = new List<Transform>();
+        readonly List<Transform> dashes = new List<Transform>();
         readonly List<Transform> decor = new List<Transform>();
-        float halfH;
 
         public Background(Transform parent)
         {
-            root = new GameObject("Background").transform;
-            root.SetParent(parent, false);
-            SpriteFactory.CreateScaled("Grass", SpriteFactory.Square, Palette.Grass, Vector2.zero, new Vector2(40f, 60f), -20, root);
-            SpriteFactory.CreateScaled("Road", SpriteFactory.Square, Palette.Road, Vector2.zero, new Vector2(RoadHalfWidth * 2f, 60f), -19, root);
-            SpriteFactory.CreateScaled("EdgeL", SpriteFactory.Square, Palette.RoadEdge, new Vector2(-RoadHalfWidth, 0f), new Vector2(0.15f, 60f), -18, root);
-            SpriteFactory.CreateScaled("EdgeR", SpriteFactory.Square, Palette.RoadEdge, new Vector2(RoadHalfWidth, 0f), new Vector2(0.15f, 60f), -18, root);
-
-            for (int i = 0; i < 14; i++)
-                lines.Add(SpriteFactory.CreateScaled("Line", SpriteFactory.Square, Palette.RoadLine, Vector2.zero, new Vector2(0.12f, 1f), -17, root).transform);
-
-            for (int i = 0; i < 24; i++)
+            root = ModelFactory.Group("Background", parent);
+            ModelFactory.Part(root, Shape.Cube, Palette.Grass, new Vector3(0f, -0.5f, 10f), new Vector3(60f, 1f, 80f), false);
+            ModelFactory.Part(root, Shape.Cube, Palette.Road, new Vector3(0f, -0.48f, 10f), new Vector3(6.4f, 1f, 80f), false);
+            for (int s = -1; s <= 1; s += 2)
+                ModelFactory.Part(root, Shape.Cube, Palette.Curb, new Vector3(s * 3.3f, 0f, 10f), new Vector3(0.35f, 0.25f, 80f), false);
+            for (int i = 0; i < DashCount; i++)
+                dashes.Add(ModelFactory.Part(root, Shape.Cube, Palette.RoadLine, Vector3.zero, new Vector3(0.18f, 0.05f, 1.3f), false).transform);
+            for (int i = 0; i < 22; i++)
             {
-                float side = i % 2 == 0 ? -RoadHalfWidth : RoadHalfWidth;
-                var v = SpriteFactory.Create("Vine", SpriteFactory.Circle, Palette.Vine, new Vector2(side + Random.Range(-0.2f, 0.2f), 0f),
-                                             Random.Range(0.4f, 0.55f), -16, root).transform;
-                vines.Add(v);
+                var d = MakeDecor();
+                Place(d, Random.Range(NearZ, FarZ));
+                decor.Add(d);
             }
-
-            for (int i = 0; i < 16; i++) decor.Add(MakeDecor());
         }
 
         Transform MakeDecor()
         {
-            var t = new GameObject("Decor").transform;
-            t.SetParent(root, false);
-            float r = Random.value;
-            if (r < 0.35f)
+            var g = ModelFactory.Group("Decor", root);
+            float k = Random.value;
+            if (k < 0.45f)
             {
-                var c = Palette.CarColors[Random.Range(0, Palette.CarColors.Length)];
-                SpriteFactory.CreateScaled("Car", SpriteFactory.Square, c, Vector2.zero, new Vector2(0.9f, 1.6f), -15, t);
-                var glass = new Color(0.08f, 0.12f, 0.12f, 0.8f);
-                SpriteFactory.CreateScaled("Windshield", SpriteFactory.Square, glass, new Vector2(0f, 0.27f), new Vector2(0.7f, 0.35f), -14, t);
-                SpriteFactory.CreateScaled("RearWindow", SpriteFactory.Square, glass, new Vector2(0f, -0.37f), new Vector2(0.7f, 0.25f), -14, t);
-                SpriteFactory.Create("Vine", SpriteFactory.Circle, Palette.Vine, new Vector2(0.3f, -0.6f), 0.5f, -13, t);
+                // arbre low-poly
+                ModelFactory.Part(g, Shape.Cylinder, Palette.Trunk, new Vector3(0f, 0.5f, 0f), new Vector3(0.25f, 1f, 0.25f));
+                ModelFactory.Part(g, Shape.Ico, Palette.Leaves[Random.Range(0, Palette.Leaves.Length)], new Vector3(0f, 1.5f, 0f), new Vector3(1.6f, 1.5f, 1.6f));
             }
-            else if (r < 0.7f)
+            else if (k < 0.75f)
             {
-                SpriteFactory.Create("Bush", SpriteFactory.Circle, Palette.GrassDark, Vector2.zero, 1f, -15, t);
-                SpriteFactory.Create("Bush", SpriteFactory.Circle, Palette.GrassDark, new Vector2(0.35f, -0.2f), 0.7f, -15, t);
-                SpriteFactory.Create("Bush", SpriteFactory.Circle, Palette.Vine, new Vector2(-0.1f, 0.15f), 0.5f, -14, t);
+                // voiture abandonnée, que la végétation reprend
+                var c = Palette.CarColors[Random.Range(0, Palette.CarColors.Length)];
+                ModelFactory.Part(g, Shape.Cube, c, new Vector3(0f, 0.4f, 0f), new Vector3(1.1f, 0.5f, 2f));
+                ModelFactory.Part(g, Shape.Cube, c, new Vector3(0f, 0.8f, -0.1f), new Vector3(0.95f, 0.4f, 1.1f));
+                ModelFactory.Part(g, Shape.Cube, Palette.Glass, new Vector3(0f, 0.8f, 0.46f), new Vector3(0.85f, 0.3f, 0.05f), false);
+                foreach (var w in new[] { new Vector2(-0.55f, -0.6f), new Vector2(0.55f, -0.6f), new Vector2(-0.55f, 0.6f), new Vector2(0.55f, 0.6f) })
+                {
+                    var wheel = ModelFactory.Part(g, Shape.Cylinder, Palette.Tire, new Vector3(w.x, 0.2f, w.y), new Vector3(0.4f, 0.15f, 0.4f));
+                    wheel.transform.localRotation = Quaternion.Euler(0f, 0f, 90f);
+                }
+                ModelFactory.Part(g, Shape.Ico, Palette.Leaves[0], new Vector3(0.4f, 1f, -0.6f), 0.6f);
             }
             else
             {
-                var light = new Color(0.36f, 0.36f, 0.33f);
-                SpriteFactory.CreateScaled("Rubble", SpriteFactory.Square, Palette.Rubble, new Vector2(-0.15f, 0f), new Vector2(0.5f, 0.4f), -15, t);
-                SpriteFactory.CreateScaled("Rubble", SpriteFactory.Square, Palette.Rubble, new Vector2(0.27f, -0.2f), new Vector2(0.45f, 0.3f), -15, t);
-                SpriteFactory.CreateScaled("Rubble", SpriteFactory.Square, light, new Vector2(0f, 0.25f), new Vector2(0.3f, 0.25f), -14, t);
+                ModelFactory.Part(g, Shape.Ico, Palette.Rubble, new Vector3(0f, 0.25f, 0f), new Vector3(0.7f, 0.5f, 0.7f));
+                ModelFactory.Part(g, Shape.Ico, Palette.RubbleDark, new Vector3(0.45f, 0.18f, -0.3f), 0.45f);
+                ModelFactory.Part(g, Shape.Ico, Palette.Leaves[2], new Vector3(-0.4f, 0.3f, -0.3f), 0.7f);
             }
-            Place(t, Random.Range(-10f, 10f));
-            return t;
+            return g;
         }
 
-        static void Place(Transform t, float y)
+        static void Place(Transform t, float z)
         {
-            bool left = Random.value < 0.5f;
-            float x = left ? Random.Range(-4.3f, -3.1f) : Random.Range(3.1f, 4.3f);
-            t.localPosition = new Vector2(x, y);
-            t.localRotation = Quaternion.Euler(0f, 0f, Random.Range(-18f, 18f));
+            float side = Random.value < 0.5f ? -1f : 1f;
+            t.localPosition = new Vector3(side * Random.Range(4.3f, 7.8f), 0f, z);
+            t.localRotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
+            t.localScale = Vector3.one * Random.Range(0.8f, 1.3f);
         }
 
-        public void Resize(float halfHeight)
-        {
-            halfH = halfHeight;
-            foreach (var d in decor) Place(d, Random.Range(-halfH - 1f, halfH + 1f));
-        }
-
-        /// <summary>Fait défiler le décor de « scroll » unités au total.</summary>
+        /// <summary>Fait défiler le décor vers la caméra (vers les Z négatifs).</summary>
         public void Tick(float scroll, float dt, float speed)
         {
-            float span = (halfH + 2f) * 2f;
-            float top = halfH + 2f;
-
-            for (int i = 0; i < lines.Count; i++)
-            {
-                float y = top - Mathf.Repeat(i * LineSpacing + scroll, lines.Count * LineSpacing);
-                lines[i].localPosition = new Vector2(0f, y);
-            }
-            for (int i = 0; i < vines.Count; i++)
-            {
-                float y = top - Mathf.Repeat(i * 1.7f + scroll, span);
-                var p = vines[i].localPosition;
-                vines[i].localPosition = new Vector2(p.x, y);
-            }
+            for (int i = 0; i < dashes.Count; i++)
+                dashes[i].localPosition = new Vector3(0f, 0.03f, FarZ - Mathf.Repeat(i * DashSpacing + scroll * 2.5f, DashCount * DashSpacing));
             foreach (var d in decor)
             {
-                var p = (Vector2)d.localPosition;
-                p.y -= speed * dt;
-                if (p.y < -halfH - 1.5f) Place(d, halfH + 1.5f);
+                var p = d.localPosition;
+                p.z -= speed * 2.5f * dt;
+                if (p.z < NearZ) Place(d, FarZ);
                 else d.localPosition = p;
             }
         }

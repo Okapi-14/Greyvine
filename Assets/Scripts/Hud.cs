@@ -117,7 +117,7 @@ namespace LastRedemption
             danger.gameObject.SetActive(false);
 
             // ---- Écrans (intro de niveau, mort, victoire)
-            overlay = MakeImage("Overlay", transform, null, new Color(0.02f, 0.04f, 0.035f, 0.75f));
+            overlay = MakeImage("Overlay", transform, null, new Color(0.1f, 0.08f, 0.16f, 0.55f));
             Stretch(overlay.rectTransform);
             titleText = MakeText("Title", overlay.rectTransform, 90, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 260f), new Vector2(1000f, 140f));
             subtitleText = MakeText("Subtitle", overlay.rectTransform, 44, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, -20f), new Vector2(1000f, 400f));
@@ -133,59 +133,38 @@ namespace LastRedemption
 
         void BuildTitleScreen()
         {
-            var bg = MakeImage("TitleScreen", transform, null, new Color(0.02f, 0.04f, 0.035f, 0.6f));
+            // fond léger : on garde la scène 3D visible (les deux survivants sont posés sur la route)
+            var bg = MakeImage("TitleScreen", transform, null, new Color(0.1f, 0.08f, 0.16f, 0.25f));
             titleScreen = bg.rectTransform;
             Stretch(titleScreen);
 
-            var t1 = MakeText("TheLast", titleScreen, 70, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 640f), new Vector2(1000f, 100f));
+            var t1 = MakeText("TheLast", titleScreen, 76, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -230f), new Vector2(1000f, 100f));
             t1.text = "THE LAST";
-            t1.color = new Color(0.85f, 0.83f, 0.77f);
-            var t2 = MakeText("Redemption", titleScreen, 118, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 540f), new Vector2(1060f, 140f));
+            var t2 = MakeText("Redemption", titleScreen, 130, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -345f), new Vector2(1060f, 150f));
             t2.text = "REDEMPTION";
             t2.color = Palette.Title;
-            var t3 = MakeText("Sub", titleScreen, 36, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, 440f), new Vector2(1000f, 60f));
-            t3.text = "Remake mobile · prototype";
-            t3.color = new Color(0.66f, 0.64f, 0.58f);
-            var t4 = MakeText("Choose", titleScreen, 50, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 200f), new Vector2(1000f, 80f));
+            var t3 = MakeText("Sub", titleScreen, 38, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -450f), new Vector2(1000f, 60f));
+            t3.text = "Remake mobile 3D · prototype";
+
+            var t4 = MakeText("Choose", titleScreen, 54, FontStyle.Bold, new Vector2(0.5f, 0f), new Vector2(0f, 470f), new Vector2(1000f, 80f));
             t4.text = "Choisis ton survivant";
 
             for (int i = 0; i < GameData.Characters.Length; i++)
             {
                 var def = GameData.Characters[i];
-                // carte : un cadre de la couleur du personnage, avec un fond sombre dedans
+                // carte façon bouton de jeu mobile, avec une ombre portée
+                var shadow = MakeImage("CardShadow", titleScreen, null, new Color(0f, 0f, 0f, 0.25f));
+                Place(shadow.rectTransform, new Vector2(0.5f, 0f), new Vector2(i == 0 ? -250f : 250f, 282f), new Vector2(460f, 210f));
                 var card = MakeImage("Card" + def.Name, titleScreen, null, def.Body);
-                Place(card.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(i == 0 ? -240f : 240f, -150f), new Vector2(420f, 560f));
-                var inner = MakeImage("Inner", card.rectTransform, null, new Color(0.12f, 0.15f, 0.14f, 0.95f));
-                Stretch(inner.rectTransform);
-                inner.rectTransform.offsetMin = new Vector2(6f, 6f);
-                inner.rectTransform.offsetMax = new Vector2(-6f, -6f);
+                Place(card.rectTransform, new Vector2(0.5f, 0f), new Vector2(i == 0 ? -250f : 250f, 295f), new Vector2(460f, 210f));
 
-                // Portrait vu de dessus, en images UI
-                var portrait = NewRect("Portrait", card.rectTransform);
-                Place(portrait, new Vector2(0.5f, 0.5f), new Vector2(0f, 70f), new Vector2(10f, 10f));
-                AddDisc(portrait, Palette.Backpack, new Vector2(0f, -45f), new Vector2(100f, 70f), false);
-                AddDisc(portrait, def.Body, Vector2.zero, new Vector2(150f, 150f), true);
-                AddDisc(portrait, Palette.Gun, new Vector2(0f, 105f), new Vector2(22f, 120f), false);
-                AddDisc(portrait, def.Skin, new Vector2(15f, 95f), new Vector2(30f, 30f), true);
-                AddDisc(portrait, def.Skin, new Vector2(-15f, 68f), new Vector2(30f, 30f), true);
-                AddDisc(portrait, def.Skin, new Vector2(0f, 5f), new Vector2(84f, 84f), true);
-                AddDisc(portrait, def.Hair, new Vector2(0f, -13f), new Vector2(70f, 70f), true);
-
-                var name = MakeText("Name", card.rectTransform, 62, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, -140f), new Vector2(400f, 80f));
+                var name = MakeText("Name", card.rectTransform, 70, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 30f), new Vector2(440f, 90f));
                 name.text = def.Name;
-                name.color = def.Body;
-                var desc = MakeText("Desc", card.rectTransform, 36, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, -210f), new Vector2(400f, 60f));
+                var desc = MakeText("Desc", card.rectTransform, 38, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, -50f), new Vector2(440f, 60f));
                 desc.text = def.Description;
             }
 
-            footerText = MakeText("Footer", titleScreen, 34, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, -600f), new Vector2(1000f, 160f));
-            footerText.color = new Color(0.66f, 0.64f, 0.58f);
-        }
-
-        void AddDisc(RectTransform parent, Color color, Vector2 pos, Vector2 size, bool round)
-        {
-            var img = MakeImage("Part", parent, round ? SpriteFactory.Circle : null, color);
-            Place(img.rectTransform, new Vector2(0.5f, 0.5f), pos, size);
+            footerText = MakeText("Footer", titleScreen, 34, FontStyle.Normal, new Vector2(0.5f, 0f), new Vector2(0f, 110f), new Vector2(1000f, 120f));
         }
 
         void Update()
