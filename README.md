@@ -20,6 +20,7 @@ Des années après l'effondrement, la ville s'est tue et la végétation a recou
   - les brutes encaissent, tirent en éventail, puis finissent par charger.
 - **Un boss par niveau** : trois motifs de tir (éventail, rafale visée, anneau tournant), des mines qui s'arment après 0,8 s, et une phase enragée sous 40 % de vie.
 - **Bonus** (30 % de chance à chaque ennemi abattu) : vitesse, soin, multi-tir 10 s, bouclier 5 s.
+- **Menu pause** (bouton en haut à gauche, Échap ou bouton retour Android) : reprendre, recommencer le niveau ou revenir au menu. Le jeu se met aussi en pause tout seul s'il passe en arrière-plan.
 - **3 niveaux**, progression et record sauvegardés.
 
 ## Points techniques
@@ -49,7 +50,8 @@ C'est le remake mobile de mon projet C++/SFML de 1re année ([The_Last_Redemptio
 1. Ouvre le dossier avec **Unity 6000.6.12f1** (URP).
 2. Menu **Greyvine → 1. Créer la scène de jeu**.
 3. Mets la vue Game en résolution portrait (par ex. 1080x1920) et clique sur **Play**. Touche la moitié gauche ou droite de l'écran pour choisir ton survivant, puis glisse pour bouger (ZQSD ou flèches au clavier).
-4. Pour un build Windows : **Greyvine → 3. Créer le .exe Windows**. Pour Android : *Build Profiles → Android*.
+4. Pour Android : **Greyvine → 4. Créer l'APK Android** (module Android Build Support requis). Pour Windows : **Greyvine → 3. Créer le .exe Windows**.
+5. En ligne de commande : `Unity.exe -batchmode -quit -projectPath . -buildTarget Android -executeMethod Greyvine.EditorTools.GreyvineSetup.BuildAndroidBatch -logFile build.log`
 
 ## Structure
 

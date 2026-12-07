@@ -19,7 +19,16 @@ namespace Greyvine.EditorTools
         public static void CreateScene()
         {
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            CreateSceneCore();
+            EditorUtility.DisplayDialog("Greyvine",
+                "Scène créée : " + ScenePath +
+                "\n\nMets la vue Game en résolution portrait (ex. 1080x1920) puis appuie sur Play." +
+                "\nDans l'éditeur : clic gauche pour choisir le personnage, puis clic/glisser pour bouger (ou ZQSD / flèches). Échap ou P pour la pause.", "OK");
+        }
 
+        /// <summary>Crée et enregistre la scène, sans aucune fenêtre (utilisable en ligne de commande).</summary>
+        static void CreateSceneCore()
+        {
             EnsureFolder(Root + "/Scenes");
             EnsureFolder(Root + "/Materials");
             Material mat = GetOrCreateMaterial();
@@ -47,11 +56,52 @@ namespace Greyvine.EditorTools
             scenes.RemoveAll(s => s.path == ScenePath);
             scenes.Insert(0, new EditorBuildSettingsScene(ScenePath, true));
             EditorBuildSettings.scenes = scenes.ToArray();
+        }
 
-            EditorUtility.DisplayDialog("Greyvine",
-                "Scène créée : " + ScenePath +
-                "\n\nMets la vue Game en résolution portrait (ex. 1080x1920) puis appuie sur Play." +
-                "\nDans l'éditeur : clic gauche pour choisir le personnage, puis clic/glisser pour bouger (ou ZQSD / flèches).", "OK");
+        const string ApkPath = "Builds/Android/Greyvine.apk";
+
+        [MenuItem("Greyvine/4. Créer l'APK Android")]
+        public static void BuildAndroidMenu()
+        {
+            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!System.IO.File.Exists(ScenePath)) CreateSceneCore();
+            bool ok = BuildAndroid();
+            if (ok) EditorUtility.RevealInFinder(ApkPath);
+            EditorUtility.DisplayDialog("Greyvine", ok
+                ? "APK créé : " + ApkPath + "\nCopie-le sur ton téléphone et installe-le (autorise les sources inconnues)."
+                : "Le build Android a échoué. Regarde la Console.\nSi Unity dit qu'Android n'est pas installé, ajoute le module « Android Build Support » dans Unity Hub.", "OK");
+        }
+
+        /// <summary>
+        /// Build en ligne de commande, sans fenêtre :
+        /// Unity.exe -batchmode -quit -projectPath . -buildTarget Android -executeMethod Greyvine.EditorTools.GreyvineSetup.BuildAndroidBatch -logFile build.log
+        /// </summary>
+        public static void BuildAndroidBatch()
+        {
+            CreateSceneCore();
+            bool ok = BuildAndroid();
+            EditorApplication.Exit(ok ? 0 : 1);
+        }
+
+        static bool BuildAndroid()
+        {
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
+            PlayerSettings.productName = "Greyvine";
+            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.okapi14.greyvine");
+            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            EditorUserBuildSettings.buildAppBundle = false;
+
+            System.IO.Directory.CreateDirectory("Builds/Android");
+            var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+            {
+                scenes = new[] { ScenePath },
+                locationPathName = ApkPath,
+                target = BuildTarget.Android,
+                options = BuildOptions.None
+            });
+            Debug.Log("Greyvine : build Android " + report.summary.result + " (" + report.summary.totalSize / (1024 * 1024) + " Mo)");
+            return report.summary.result == UnityEditor.Build.Reporting.BuildResult.Succeeded;
         }
 
         [MenuItem("Greyvine/2. Régler le projet en mobile portrait")]
@@ -104,7 +154,7 @@ namespace Greyvine.EditorTools
             }
         }
 
-        [MenuItem("Greyvine/4. Remettre la progression à zéro")]
+        [MenuItem("Greyvine/5. Remettre la progression à zéro")]
         public static void ResetProgress()
         {
             PlayerPrefs.DeleteKey("tlr_level");

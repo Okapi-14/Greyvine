@@ -25,11 +25,12 @@
   .big{font-family:"Bebas Neue",Barlow,system-ui,sans-serif;font-weight:400;letter-spacing:1.5px;text-shadow:var(--shadow)}
   #top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:12px 14px;
     background:linear-gradient(rgba(10,12,10,.6),rgba(0,0,0,0))}
-  #hearts{display:flex;gap:3px;font-size:22px;line-height:1;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}
+  #hearts{display:flex;gap:2px;font-size:18px;line-height:1;filter:drop-shadow(0 2px 0 rgba(0,0,0,.25))}
   #hearts span{color:#d9534f}#hearts span.off{color:rgba(255,255,255,.3)}
-  #lvl{flex:1;text-align:center;font-size:22px}
+  #lvl{position:absolute;left:0;right:0;top:58px;text-align:center;font-size:20px;white-space:nowrap}
+  #hearts{flex:1}
   #score{font-size:32px;color:var(--sun);min-width:64px;text-align:right}
-  #boss{position:absolute;left:6%;right:6%;top:58px;display:none}
+  #boss{position:absolute;left:6%;right:6%;top:88px;display:none}
   #boss .bar{height:14px;border-radius:2px;background:rgba(0,0,0,.45);border:2px solid #ece6d8;overflow:hidden}
   #bossfill{height:100%;width:100%;background:linear-gradient(#c8553d,#8e2f22);transition:width .1s}
   #boss .name{text-align:center;font-size:20px;margin-top:3px;color:#ece6d8}
@@ -57,6 +58,15 @@
   .card b{display:block;font-size:36px;letter-spacing:2px}
   .card:active{transform:translateY(3px);box-shadow:0 2px 0 rgba(0,0,0,.25)}
   .card:focus-visible{outline:3px solid #fff;outline-offset:3px}
+  #pauseBtn{pointer-events:auto;width:44px;height:44px;flex:none;border:2px solid rgba(236,230,216,.6);border-radius:6px;background:rgba(10,12,10,.45);
+    color:var(--ink);font:400 22px/1 "Bebas Neue",Barlow,sans-serif;cursor:pointer;display:grid;place-items:center}
+  #pauseBtn:focus-visible,.pbtn:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+  #pause{z-index:5}
+  #pause .menu{display:flex;flex-direction:column;gap:12px;width:min(280px,80%);margin-top:28px}
+  .pbtn{border:2px solid rgba(236,230,216,.5);border-radius:6px;padding:12px;font:400 28px/1 "Bebas Neue",Barlow,sans-serif;letter-spacing:2px;
+    color:var(--ink);background:rgba(255,255,255,.06);cursor:pointer;box-shadow:0 4px 0 rgba(0,0,0,.4);min-height:52px}
+  .pbtn.main{background:var(--coral);border-color:var(--coral)}
+  .pbtn:active{transform:translateY(3px);box-shadow:0 1px 0 rgba(0,0,0,.4)}
   #title .foot{font-size:14px;opacity:.9;margin-top:10px}
 </style>
 </head>
@@ -64,7 +74,7 @@
 <div id="wrap">
   <canvas id="c"></canvas>
   <div class="lay" id="hud" hidden>
-    <div id="top"><div id="hearts"></div><div id="lvl" class="big"></div><div id="score" class="big">0</div></div>
+    <div id="top"><button id="pauseBtn" aria-label="Pause">II</button><div id="hearts"></div><div id="lvl" class="big"></div><div id="score" class="big">0</div></div>
     <div id="boss"><div class="bar"><div id="bossfill"></div></div><div class="name big">La Matriarche</div></div>
     <div id="toast" class="big"></div>
     <div id="danger"><b class="big">DANGER</b>Quelque chose arrive…</div>
@@ -72,6 +82,14 @@
   </div>
   <div id="fx"></div>
   <div id="flash"></div>
+  <div class="screen" id="pause">
+    <h1 class="big">PAUSE</h1><p id="pauseInfo"></p>
+    <div class="menu">
+      <button class="pbtn main" id="pResume">Reprendre</button>
+      <button class="pbtn" id="pRestart">Recommencer</button>
+      <button class="pbtn" id="pMenu">Menu principal</button>
+    </div>
+  </div>
   <div class="screen" id="ov"><h1 class="big" id="ovT"></h1><p id="ovS"></p><div class="hint big" id="ovH"></div></div>
   <div class="screen on" id="title">
     <div class="logo big"><small>LA NATURE A GARDÉ LES RUINES</small><span>GREYVINE</span><em>Remake mobile 3D de The Last Redemption · prototype</em></div>
@@ -426,7 +444,7 @@ function fxMat(color) { if (!fxMats.has(color)) fxMats.set(color, new THREE.Mesh
 let state = 'title', charIndex = 0, levelIndex = 0;
 let best = store.get('tlr3d_best'), unlocked = store.get('tlr3d_level');
 let P = null, enemies = [], bullets = [], eBullets = [], mines = [], bonuses = [], parts = [];
-let waveIndex = 0, spawned = 0, killed = 0, boss = null, bossWarn = 0, score = 0, shake = 0, stateT = 0, scroll = 0;
+let levelScore = 0, waveIndex = 0, spawned = 0, killed = 0, boss = null, bossWarn = 0, score = 0, shake = 0, stateT = 0, scroll = 0;
 let titleModels = [];
 
 function clearLevel() {
@@ -465,7 +483,7 @@ function startLevel(i) {
   const halo = new THREE.Mesh(G.ring, new THREE.MeshBasicMaterial({ color: 0xe8b54a, transparent: true, opacity: 0.6, depthWrite: false }));
   halo.scale.setScalar(1.6); halo.position.y = 0.03; P.obj.add(halo);
   scene.add(P.obj);
-  waveIndex = 0; spawned = 0; killed = 0; bossWarn = 0;
+  waveIndex = 0; spawned = 0; killed = 0; bossWarn = 0; levelScore = score;
   state = 'intro'; stateT = 0;
   $('title').classList.remove('on'); $('hud').hidden = false; $('boss').style.display = 'none'; $('danger').style.display = 'none';
   overlay('Niveau ' + (i + 1), LEVELS[i].name + '. Glisse le doigt pour bouger, le tir est automatique. Survis aux vagues, puis abats le boss.', 'Touche pour commencer');
@@ -479,7 +497,31 @@ function vibrate(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch
 
 // ------------------------------------------------------------ Entrées
 const keys = {};
-addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; if (e.key === ' ' || e.key === 'Enter') tap(); });
+addEventListener('keydown', e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === 'Escape' || e.key.toLowerCase() === 'p') { paused ? resume() : pause(); return; }
+  if (!paused && (e.key === ' ' || e.key === 'Enter')) tap();
+});
+
+// ------------------------------------------------------------ Pause
+let paused = false;
+function pause() {
+  if (state !== 'play' || paused) return;
+  paused = true; drag = null; shake = 0;
+  const L = LEVELS[levelIndex];
+  $('pauseInfo').textContent = 'Niveau ' + (levelIndex + 1) + ' · ' + L.name + ' · Score : ' + score;
+  $('pause').classList.add('on'); $('pResume').focus();
+}
+function resume() { if (!paused) return; paused = false; $('pause').classList.remove('on'); last = performance.now(); }
+$('pauseBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('pauseBtn').addEventListener('click', e => { e.stopPropagation(); pause(); });
+$('pause').addEventListener('pointerdown', e => e.stopPropagation());
+$('pResume').addEventListener('click', resume);
+$('pRestart').addEventListener('click', () => { resume(); score = Math.max(0, levelScore); P = null; startLevel(levelIndex); });
+$('pMenu').addEventListener('click', () => { resume(); showTitle(); });
+// on met le jeu en pause quand l'appli passe en arrière-plan (appel, notification…)
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+addEventListener('blur', () => pause());
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 $('pick0').addEventListener('click', e => { e.stopPropagation(); charIndex = 0; score = 0; P = null; startLevel(Math.min(unlocked, LEVELS.length - 1)); });
 $('pick1').addEventListener('click', e => { e.stopPropagation(); charIndex = 1; score = 0; P = null; startLevel(Math.min(unlocked, LEVELS.length - 1)); });
@@ -806,14 +848,15 @@ function drawHud() {
 let last = performance.now();
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  update(dt); sync(); drawHud();
+  if (!paused) update(dt);
+  sync(); drawHud();
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
 }
 showTitle();
 requestAnimationFrame(frame);
 window.__tlr = { get state() { return state; }, get P() { return P; }, get enemies() { return enemies; }, get boss() { return boss; },
-  get wave() { return waveIndex; }, get score() { return score; }, tap,
+  get wave() { return waveIndex; }, get score() { return score; }, tap, pause, resume, get paused() { return paused; },
   skipToBoss() { waveIndex = LEVELS[levelIndex].waves.length; for (const e of enemies) scene.remove(e.obj); enemies = []; bossWarn = 0.1; } };
 }
 </script>

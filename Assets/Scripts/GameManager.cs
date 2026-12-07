@@ -36,7 +36,8 @@ namespace Greyvine
         readonly List<BonusPickup> bonuses = new List<BonusPickup>();
 
         State state;
-        int charIndex, levelIndex, waveIndex, spawned, killed, score, best, unlocked;
+        int charIndex, levelIndex, waveIndex, spawned, killed, score, best, unlocked, levelStartScore;
+        bool paused, ignoreDrag;
         float stateTimer, shake, scroll, bossWarning, lastAspect;
         bool hasGround;
         Vector2 lastGround;
@@ -122,6 +123,8 @@ namespace Greyvine
             stateTimer = 0f;
             hud.HideOverlay();
             hud.SetPlayingUi(false);
+            paused = false;
+            hud.HidePause();
             string footer = "";
             if (unlocked > 0) footer += "Reprise au niveau " + (unlocked + 1) + "\n";
             if (best > 0) footer += "Record : " + best + "\n";
@@ -168,6 +171,9 @@ namespace Greyvine
             HideTitleModels();
             player = Player.Create(def, new Vector2(0f, Bottom + 2.5f), health, levelRoot);
             waveIndex = spawned = killed = 0;
+            levelStartScore = score;
+            paused = false;
+            hud.HidePause();
             bossWarning = 0f;
 
             state = State.Intro;
@@ -188,6 +194,12 @@ namespace Greyvine
             float dt = Mathf.Min(Time.deltaTime, 0.05f);
             drag.Update();
             stateTimer += dt;
+
+            if (paused)
+            {
+                TickPauseMenu();
+                return;
+            }
 
             float speed = state == State.Playing ? ScrollSpeed : ScrollSpeed * 0.4f;
             scroll += speed * dt;
@@ -223,6 +235,11 @@ namespace Greyvine
                     break;
 
                 case State.Playing:
+                    if (TouchInput.BackKeyDown() || (drag.JustPressed && hud.PauseButtonHit(drag.Position)))
+                    {
+                        Pause();
+                        return;
+                    }
                     TickPlaying(dt);
                     break;
 
@@ -295,7 +312,8 @@ namespace Greyvine
 
             // Glisser : le personnage suit le déplacement relatif du doigt, mesuré sur le sol
             // (rayon caméra -> sol), pour que le geste corresponde à ce qu'on voit en perspective.
-            if (drag.Active && GroundPoint(drag.Position, out Vector2 ground))
+            if (!drag.Active) ignoreDrag = false;
+            if (drag.Active && !ignoreDrag && GroundPoint(drag.Position, out Vector2 ground))
             {
                 if (hasGround && !drag.JustPressed) move = (ground - lastGround) * speedMul * 1.15f;
                 lastGround = ground;
@@ -729,6 +747,59 @@ namespace Greyvine
             }
             ground = default;
             return false;
+        }
+
+        // ------------------------------------------------------------ Pause
+        void Pause()
+        {
+            if (state != State.Playing || paused) return;
+            paused = true;
+            shake = 0f;
+            hud.ShowPause("Niveau " + (levelIndex + 1) + " · " + Level.Name + " · Score : " + score);
+        }
+
+        void Resume()
+        {
+            paused = false;
+            hud.HidePause();
+            ignoreDrag = drag.Active;   // le doigt qui a touché « Reprendre » ne doit pas déplacer le survivant
+        }
+
+        void TickPauseMenu()
+        {
+            if (TouchInput.BackKeyDown())
+            {
+                Resume();
+                return;
+            }
+            if (!drag.JustPressed) return;
+            switch (hud.PauseMenuHit(drag.Position))
+            {
+                case 0:
+                    Resume();
+                    break;
+                case 1:
+                    Resume();
+                    score = levelStartScore;
+                    player = null;
+                    StartLevel(levelIndex);
+                    break;
+                case 2:
+                    Resume();
+                    ShowTitle();
+                    break;
+            }
+        }
+
+        // Pause automatique quand le jeu passe en arrière-plan (appel, notification, retour à l'accueil).
+        void OnApplicationPause(bool pauseStatus)
+        {
+            if (pauseStatus) Pause();
+        }
+
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) Pause();
         }
 
         void LateUpdate()

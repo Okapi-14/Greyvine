@@ -65,6 +65,17 @@ namespace Greyvine
             return v.sqrMagnitude > 1f ? v.normalized : v;
         }
 
+        /// <summary>Échap au clavier, ou bouton retour sur Android.</summary>
+        public static bool BackKeyDown()
+        {
+#if ENABLE_INPUT_SYSTEM
+            var k = Keyboard.current;
+            return k != null && (k.escapeKey.wasPressedThisFrame || k.pKey.wasPressedThisFrame);
+#else
+            return Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.P);
+#endif
+        }
+
         public static bool ConfirmKeyDown()
         {
 #if ENABLE_INPUT_SYSTEM

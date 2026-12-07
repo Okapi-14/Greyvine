@@ -15,7 +15,10 @@ namespace Greyvine
         RectTransform safeArea, bossBar, titleScreen, danger;
         Font font;
         Text levelText, scoreText, toastText, titleText, subtitleText, hintText, bossName, footerText;
-        Image overlay, flash, bossFill;
+        Image overlay, flash, bossFill, pauseButton;
+        RectTransform pausePanel;
+        Text pauseInfo;
+        readonly RectTransform[] pauseItems = new RectTransform[3];
         readonly Image[] hearts = new Image[MaxHearts];
         readonly Image[] bonusBars = new Image[3];
         readonly Text[] bonusLabels = new Text[3];
@@ -59,10 +62,19 @@ namespace Greyvine
             for (int i = 0; i < MaxHearts; i++)
             {
                 hearts[i] = MakeImage("Heart" + i, tb, SpriteFactory.Heart, Palette.Heart);
-                Place(hearts[i].rectTransform, new Vector2(0f, 0.5f), new Vector2(60f + i * 62f, 0f), new Vector2(54f, 54f));
+                Place(hearts[i].rectTransform, new Vector2(0f, 0.5f), new Vector2(170f + i * 62f, 0f), new Vector2(54f, 54f));
             }
 
-            levelText = MakeText("Level", tb, 40, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(90f, 0f), new Vector2(460f, 120f));
+            // bouton pause en haut à gauche (zone de toucher de 110 px, soit environ 10 mm)
+            pauseButton = MakeImage("PauseButton", tb, null, new Color(0.04f, 0.05f, 0.04f, 0.5f));
+            Place(pauseButton.rectTransform, new Vector2(0f, 0.5f), new Vector2(75f, 0f), new Vector2(110f, 110f));
+            for (int i = -1; i <= 1; i += 2)
+            {
+                var bar = MakeImage("Bar", pauseButton.rectTransform, null, Palette.Ink);
+                Place(bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(i * 14f, 0f), new Vector2(14f, 46f));
+            }
+
+            levelText = MakeText("Level", safeArea, 42, FontStyle.Bold, new Vector2(0.5f, 1f), new Vector2(0f, -175f), new Vector2(900f, 60f));
             scoreText = MakeText("Score", tb, 52, FontStyle.Bold, new Vector2(1f, 0.5f), new Vector2(-40f, 0f), new Vector2(300f, 120f));
             scoreText.alignment = TextAnchor.MiddleRight;
             scoreText.rectTransform.pivot = new Vector2(1f, 0.5f);
@@ -70,7 +82,7 @@ namespace Greyvine
 
             // ---- Jauge du boss
             bossBar = NewRect("BossBar", safeArea);
-            Place(bossBar, new Vector2(0.5f, 1f), new Vector2(0f, -185f), new Vector2(960f, 34f));
+            Place(bossBar, new Vector2(0.5f, 1f), new Vector2(0f, -240f), new Vector2(960f, 34f));
             var bossBg = MakeImage("Bg", bossBar, null, new Color(0f, 0f, 0f, 0.55f));
             Stretch(bossBg.rectTransform);
             bossFill = MakeImage("Fill", bossBar, null, Palette.Title);
@@ -126,6 +138,7 @@ namespace Greyvine
             hintText.color = Palette.Score;
 
             BuildTitleScreen();
+            BuildPauseMenu();
 
             flash = MakeImage("Flash", transform, null, Color.clear);
             Stretch(flash.rectTransform);
@@ -235,6 +248,47 @@ namespace Greyvine
                 bonusLabels[i].gameObject.SetActive(on);
                 if (on) bonusBars[i].rectTransform.sizeDelta = new Vector2(180f * Mathf.Clamp01(r[i]), 16f);
             }
+        }
+
+        void BuildPauseMenu()
+        {
+            var bg = MakeImage("Pause", transform, null, new Color(0.05f, 0.06f, 0.05f, 0.7f));
+            pausePanel = bg.rectTransform;
+            Stretch(pausePanel);
+            var title = MakeText("Title", pausePanel, 130, FontStyle.Bold, new Vector2(0.5f, 0.5f), new Vector2(0f, 330f), new Vector2(1000f, 160f));
+            title.text = "PAUSE";
+            pauseInfo = MakeText("Info", pausePanel, 40, FontStyle.Normal, new Vector2(0.5f, 0.5f), new Vector2(0f, 210f), new Vector2(1000f, 60f));
+
+            string[] labels = { "REPRENDRE", "RECOMMENCER", "MENU PRINCIPAL" };
+            for (int i = 0; i < 3; i++)
+            {
+                var b = MakeImage(labels[i], pausePanel, null, i == 0 ? Palette.Title : new Color(1f, 1f, 1f, 0.08f));
+                Place(b.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0f, 40f - i * 170f), new Vector2(620f, 140f));
+                var label = MakeText("Label", b.rectTransform, 56, FontStyle.Bold, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(600f, 120f));
+                label.text = labels[i];
+                pauseItems[i] = b.rectTransform;
+            }
+            pausePanel.gameObject.SetActive(false);
+        }
+
+        public void ShowPause(string info)
+        {
+            pauseInfo.text = info;
+            pausePanel.gameObject.SetActive(true);
+        }
+
+        public void HidePause() => pausePanel.gameObject.SetActive(false);
+
+        /// <summary>Le doigt a-t-il touché le bouton pause ?</summary>
+        public bool PauseButtonHit(Vector2 screenPos) =>
+            pauseButton.gameObject.activeInHierarchy && RectTransformUtility.RectangleContainsScreenPoint(pauseButton.rectTransform, screenPos, null);
+
+        /// <summary>0 = reprendre, 1 = recommencer, 2 = menu principal, -1 = rien.</summary>
+        public int PauseMenuHit(Vector2 screenPos)
+        {
+            for (int i = 0; i < pauseItems.Length; i++)
+                if (RectTransformUtility.RectangleContainsScreenPoint(pauseItems[i], screenPos, null)) return i;
+            return -1;
         }
 
         public void SetPlayingUi(bool visible)
