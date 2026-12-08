@@ -575,7 +575,7 @@ namespace Greyvine
             hud.SetBoss(false, 0f);
             Vibrate();
             bullets.ClearEnemy();
-            foreach (var m in mines) m.Remove();
+            foreach (var m in mines) m.Destroy();
             mines.Clear();
             SaveBestScore();
 
@@ -619,7 +619,7 @@ namespace Greyvine
                 }
                 if (remove)
                 {
-                    m.Remove();
+                    m.Destroy();
                     mines.RemoveAt(i);
                 }
                 else m.Sync();
